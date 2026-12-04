@@ -44,7 +44,7 @@ type HandlerOptions struct {
 	// WebUI is the web UI's static build, served at /admin/ if non-nil. The files need no
 	// sign-in: they hold no data, and everything the page shows comes from /query.
 	WebUI fs.FS
-	// Media serves previews at /media/renditions/{id} if non-nil, to signed-in callers. No
+	// Media serves /media/ (previews and scrub sheets) if non-nil, to signed-in callers. No
 	// deadline: a video streams for as long as it is watched.
 	Media http.Handler
 	// LocalOnly refuses requests whose Host is not localhost or a loopback IP. Debug mode on a
@@ -63,6 +63,7 @@ type HandlerOptions struct {
 //	     /debug/   debug UI + dev-data API (if enabled)
 //	GET  /admin/   web UI (if the binary carries it)
 //	GET  /media/renditions/{id}  a rendition's preview (authenticated)
+//	GET  /media/scrub/{id}       a scrub sheet (authenticated)
 func NewHandler(r *graph.Resolver, db Pinger, opts HandlerOptions) http.Handler {
 	mux := http.NewServeMux()
 
@@ -92,7 +93,7 @@ func NewHandler(r *graph.Resolver, db Pinger, opts HandlerOptions) http.Handler 
 		mux.Handle("/debug/", http.StripPrefix("/debug", opts.Debug))
 	}
 	if opts.Media != nil {
-		mux.Handle("GET /media/renditions/{id}", auth.Middleware(opts.Auth, opts.Media))
+		mux.Handle("GET /media/", auth.Middleware(opts.Auth, opts.Media))
 	}
 	if opts.WebUI != nil {
 		mux.Handle("GET /admin/", http.StripPrefix("/admin", webui.Handler(opts.WebUI)))

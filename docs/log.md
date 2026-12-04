@@ -2,6 +2,25 @@
 
 Newest first. Each entry: what changed, why, and what was left out on purpose.
 
+## 2026-12-04 — Scrub sheets: registered from flows, served to the browser
+
+- `scrub_sheet`: one JPEG of frames in a grid per row, enough on its own to find the tile for a
+  time, so search can point at one sheet (`Asset.scrubFrame(atMs)`). Why one row per sheet and
+  not a layout in rendition metadata: a search hit needs one sheet without loading the rest.
+- Flows makes the sheets (a workflow that takes an asset id) and writes them to a storage location
+  Media Brain has mounted; `setScrubSheets(versionId, [{locationId, path}])` registers them.
+  Media Brain only reads: it takes the layout from the JPEG's comment
+  (`{"scrub":1,"startMs":…,"intervalMs":…,"frames":…,"columns":…,"rows":…,"tileWidth":…,"tileHeight":…}`),
+  checks it against the picture, and hashes the file itself. Why the comment: the sheet describes
+  itself and flows cannot send numbers that do not match the picture; the columns are still
+  stored, because search and the UI must not open JPEGs to find a frame.
+- Administrators only, like every file registration. Sets are replaced whole, in one transaction;
+  a sheet never changes, so `GET /media/scrub/{id}` is cached by the browser for a year.
+- `internal/mount` now holds the reading of mounted storage that `media` had, for both routes.
+- Dev data: `scrub-sheets` draws sheets for an asset of N minutes and writes them under the
+  temporary directory.
+- Left out: showing the sheets in the web UI, and generating sheets in Media Brain.
+
 ## 2026-11-27 — A page for people without access
 
 - `Query.hasAccess`: whether the caller may see anything (administrator, or a grant that has not

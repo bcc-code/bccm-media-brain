@@ -7,6 +7,7 @@ import (
 	"github.com/bcc-media/mediabrain/internal/domain"
 	"github.com/bcc-media/mediabrain/internal/graph/generated"
 	"github.com/bcc-media/mediabrain/internal/project"
+	"github.com/bcc-media/mediabrain/internal/scrub"
 	"github.com/bcc-media/mediabrain/internal/subtitle"
 )
 
@@ -35,6 +36,7 @@ const (
 	assumedDirectory  = 100 // groups, service accounts, the grants on one object
 	assumedLanguages  = 200
 	assumedWords      = 20 // per cue: two lines of 42 characters hold about 15
+	assumedScrub      = 40 // per version: the coarse sheet and one a 100 s, an hour
 
 	// An export reads the whole track, like a default page of cues.
 	exportCost = 500
@@ -114,6 +116,9 @@ func complexity() generated.ComplexityRoot {
 	c.Asset.Versions = page
 	c.Asset.Projects = assumed(assumedLinks)
 	c.AssetVersion.Renditions = assumed(assumedRenditions)
+	c.AssetVersion.ScrubSheets = assumed(assumedScrub)
+	c.Asset.ScrubSheets = assumed(assumedScrub)
+	c.Mutation.SetScrubSheets = func(child int, _ string, sheets []*scrub.SheetInput) int { return listCost(child, len(sheets)) }
 	c.Rendition.Files = assumed(assumedFiles)
 	c.Rendition.SubtitleTracks = trackCost
 	c.File.Hashes = assumed(assumedHashes)

@@ -2,7 +2,11 @@ package devdata
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -10,9 +14,11 @@ import (
 	"github.com/bcc-media/mediabrain/internal/asset"
 	"github.com/bcc-media/mediabrain/internal/db"
 	"github.com/bcc-media/mediabrain/internal/db/sqlc"
+	"github.com/bcc-media/mediabrain/internal/domain"
 	"github.com/bcc-media/mediabrain/internal/fake"
 	"github.com/bcc-media/mediabrain/internal/file"
 	"github.com/bcc-media/mediabrain/internal/project"
+	"github.com/bcc-media/mediabrain/internal/scrub"
 	"github.com/bcc-media/mediabrain/internal/subtitle"
 	"github.com/bcc-media/mediabrain/internal/vidispineimport"
 	"github.com/bcc-media/mediabrain/pkg/vidispine"
@@ -72,6 +78,16 @@ var registry = []Scenario{
 		Run: runVidispine,
 	},
 	{
+		Name: "scrub-sheets",
+		Description: "One asset with scrub sheets as flows makes them: a coarse sheet and, past 100 s, one frame a second. " +
+			"The JPEGs are drawn (a colour per time, a bar for the place on the sheet) and written under the system's " +
+			"temporary directory, on a storage location named devdata-scrub.",
+		Params: []Param{
+			{Name: "minutes", Label: "Minutes of video", Type: Int, Default: "15", Min: ptr(1), Max: ptr(600)},
+		},
+		Run: runScrubSheets,
+	},
+	{
 		Name: "edge-cases",
 		Description: "Awkward data: unicode, very long and markup-looking titles, a zero-byte file, missing and mismatched " +
 			"copies, one file in several locations, an asset without versions, a version without renditions, " +
@@ -86,6 +102,7 @@ type services struct {
 	files     *file.Service
 	assets    *asset.Service
 	subtitles *subtitle.Service
+	scrub     *scrub.Service
 	// vidispine imports from the made-up items added to source.
 	vidispine *vidispineimport.Service
 	source    *vidispineItems
@@ -96,7 +113,7 @@ func newServices(q sqlc.Querier) services {
 	source := &vidispineItems{items: map[string]fake.VidispineItem{}}
 	return services{
 		access: access.NewService(q, tx), projects: project.NewService(q, tx), files: file.NewService(q, tx),
-		assets: asset.NewService(q, tx), subtitles: subtitle.NewService(q, tx),
+		assets: asset.NewService(q, tx), subtitles: subtitle.NewService(q, tx), scrub: scrub.NewService(q, tx),
 		vidispine: vidispineimport.NewService(q, tx, source), source: source,
 	}
 }
@@ -409,6 +426,57 @@ func runSubtitleRevisions(ctx context.Context, env Env, v Values) (string, error
 		}
 	}
 	return fmt.Sprintf("asset %s has subtitle revision %d", a.ID, track.Revision), nil
+}
+
+// scrubLocation is where scrub-sheets writes its JPEGs. Media Brain itself never writes; only
+// dev data does, to stand in for flows.
+const scrubLocation = "devdata-scrub"
+
+func runScrubSheets(ctx context.Context, env Env, v Values) (string, error) {
+	s, f := newServices(env.Q), env.Fake
+	prog, err := s.program(ctx, f)
+	if err != nil {
+		return "", err
+	}
+	pj, err := s.project(ctx, f, prog)
+	if err != nil {
+		return "", err
+	}
+	a, version, err := s.filmedAsset(ctx, f, pj.ID, f.Asset(2))
+	if err != nil {
+		return "", err
+	}
+	root := filepath.Join(os.TempDir(), "mediabrain-devdata-scrub")
+	loc, err := env.Q.GetStorageLocationByName(ctx, scrubLocation)
+	if errors.Is(domain.FromPG(err), domain.ErrNotFound) {
+		loc, err = s.files.CreateLocation(ctx, file.LocationInput{
+			Name: scrubLocation, Kind: sqlc.LocationKindLocal, BaseURI: (&url.URL{Scheme: "file", Path: filepath.ToSlash(root) + "/"}).String(), Online: true,
+		})
+	}
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(root, a.ID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	var in []scrub.SheetInput
+	for i, l := range scrub.Plan(int64(v.Int("minutes"))*60_000, 40, 240, 136) {
+		jpeg, err := fake.ScrubSheet(l)
+		if err != nil {
+			return "", err
+		}
+		name := fmt.Sprintf("sheet-%04d.jpg", i)
+		if err := os.WriteFile(filepath.Join(dir, name), jpeg, 0o644); err != nil {
+			return "", err
+		}
+		in = append(in, scrub.SheetInput{LocationID: loc.ID, Path: a.ID + "/" + name})
+	}
+	sheets, err := s.scrub.Set(ctx, version.ID, in)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("asset %s has %d scrub sheets in %s", a.ID, len(sheets), dir), nil
 }
 
 func edgeCaseTitles() []string {

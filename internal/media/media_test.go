@@ -10,39 +10,47 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/bcc-media/mediabrain/internal/domain"
+	"github.com/bcc-media/mediabrain/internal/mount"
 )
 
-type fakePreviewer struct {
+type fakeOpener struct {
 	path, mime string
 	err        error
 	id         string
 }
 
-func (f *fakePreviewer) Preview(_ context.Context, id string) (*File, error) {
+func (f *fakeOpener) open(id string) (*mount.File, error) {
 	f.id = id
 	if f.err != nil {
 		return nil, f.err
 	}
-	o, err := open(f.path)
+	o, err := mount.Open(f.path)
 	if err != nil {
 		return nil, err
 	}
-	return &File{File: o.file, Name: filepath.Base(f.path), ModTime: o.modTime, MimeType: f.mime}, nil
+	o.MimeType = f.mime
+	return o, nil
 }
 
-func serve(p Previewer, method string, header map[string]string) *httptest.ResponseRecorder {
-	mux := http.NewServeMux()
-	mux.Handle("GET /media/renditions/{id}", Handler(p))
-	req := httptest.NewRequest(method, "/media/renditions/RE-1", nil)
+func (f *fakeOpener) Preview(_ context.Context, id string) (*mount.File, error) { return f.open(id) }
+func (f *fakeOpener) ScrubSheet(_ context.Context, id string) (*mount.File, error) {
+	return f.open(id)
+}
+
+func get(o Opener, method, path string, header map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, nil)
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
+	Handler(o).ServeHTTP(rec, req)
 	return rec
+}
+
+func serve(o Opener, method string, header map[string]string) *httptest.ResponseRecorder {
+	return get(o, method, "/media/renditions/RE-1", header)
 }
 
 func writeFile(t *testing.T, name, content string) string {
@@ -55,7 +63,7 @@ func writeFile(t *testing.T, name, content string) string {
 }
 
 func TestHandlerServesRanges(t *testing.T) {
-	p := &fakePreviewer{path: writeFile(t, "preview.mp4", "0123456789"), mime: "video/mp4"}
+	p := &fakeOpener{path: writeFile(t, "preview.mp4", "0123456789"), mime: "video/mp4"}
 	rec := serve(p, http.MethodGet, map[string]string{"Range": "bytes=2-4"})
 	if rec.Code != http.StatusPartialContent || rec.Body.String() != "234" || p.id != "RE-1" {
 		t.Fatalf("range = %d %q for %q", rec.Code, rec.Body, p.id)
@@ -88,7 +96,7 @@ func TestHandlerErrors(t *testing.T) {
 		{domain.Unavailable("the preview is on no storage this server can read"), http.StatusServiceUnavailable},
 		{fmt.Errorf("db: %w", errors.New("connection refused")), http.StatusInternalServerError},
 	} {
-		rec := serve(&fakePreviewer{err: c.err}, http.MethodGet, nil)
+		rec := serve(&fakeOpener{err: c.err}, http.MethodGet, nil)
 		if rec.Code != c.status {
 			t.Errorf("%v = %d, want %d", c.err, rec.Code, c.status)
 		}
@@ -99,39 +107,16 @@ func TestHandlerErrors(t *testing.T) {
 	}
 }
 
-func TestLocalPath(t *testing.T) {
-	for _, c := range []struct {
-		base, rel, want string
-	}{
-		{"file:///mnt/VX-42/", "raw/a_lowres_wm.mp4", "/mnt/VX-42/raw/a_lowres_wm.mp4"},
-		{"file:///mnt/VX-42", "a.mp4", "/mnt/VX-42/a.mp4"},
-		{"file://localhost/mnt/x/", "a b.mp4", "/mnt/x/a b.mp4"},
-		{"file:///mnt/a%20b/", "c.mp4", "/mnt/a b/c.mp4"},
-		{"file:///mnt/VX-42/", "../other/a.mp4", ""},
-		{"file:///mnt/VX-42/", "raw/../../a.mp4", ""},
-		{"file:///mnt/VX-42/", "", ""},
-		{"file://nas.example/mnt/x/", "a.mp4", ""},
-		{"s3://bucket/", "a.mp4", ""},
-		{"file:", "a.mp4", ""},
-		{"::", "a.mp4", ""},
-	} {
-		got, ok := localPath(c.base, c.rel)
-		if ok != (c.want != "") || got != filepath.FromSlash(c.want) {
-			t.Errorf("localPath(%q, %q) = %q %v, want %q", c.base, c.rel, got, ok, c.want)
-		}
+func TestHandlerServesScrubSheets(t *testing.T) {
+	o := &fakeOpener{path: writeFile(t, "coarse.jpg", "jpeg"), mime: "image/jpeg"}
+	rec := get(o, http.MethodGet, "/media/scrub/SC-1", nil)
+	if rec.Code != http.StatusOK || rec.Body.String() != "jpeg" || o.id != "SC-1" {
+		t.Fatalf("sheet = %d %q for %q", rec.Code, rec.Body, o.id)
 	}
-}
-
-func TestOpenRefusesWhatIsNotAFile(t *testing.T) {
-	if _, err := open(t.TempDir()); err == nil {
-		t.Fatal("a directory was opened")
+	if h := rec.Header(); h.Get("Content-Type") != "image/jpeg" || h.Get("Cache-Control") != "private, max-age=31536000, immutable" {
+		t.Fatalf("headers = %v", h)
 	}
-	if _, err := open(filepath.Join(t.TempDir(), "missing")); err == nil {
-		t.Fatal("a missing file was opened")
+	if rec := get(o, http.MethodGet, "/media/other/SC-1", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown route = %d", rec.Code)
 	}
-	f, err := open(writeFile(t, "a.mp4", "x"))
-	if err != nil || f.modTime.After(time.Now()) {
-		t.Fatalf("open = %v, %v", f, err)
-	}
-	_ = f.file.Close()
 }

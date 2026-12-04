@@ -22,6 +22,7 @@ import (
 	"github.com/bcc-media/mediabrain/internal/graph/model"
 	"github.com/bcc-media/mediabrain/internal/graph/scalar"
 	"github.com/bcc-media/mediabrain/internal/project"
+	"github.com/bcc-media/mediabrain/internal/scrub"
 	"github.com/bcc-media/mediabrain/internal/subtitle"
 	"github.com/bcc-media/mediabrain/internal/vidispineimport"
 	gqlparser "github.com/vektah/gqlparser/v2"
@@ -72,6 +73,8 @@ type ComplexityRoot struct {
 		Projects         func(childComplexity int) int
 		Reel             func(childComplexity int) int
 		Revision         func(childComplexity int) int
+		ScrubFrame       func(childComplexity int, atMs int64) int
+		ScrubSheets      func(childComplexity int) int
 		Title            func(childComplexity int) int
 		Type             func(childComplexity int) int
 		TypeID           func(childComplexity int) int
@@ -100,16 +103,17 @@ type ComplexityRoot struct {
 	}
 
 	AssetVersion struct {
-		AssetID    func(childComplexity int) int
-		CreatedAt  func(childComplexity int) int
-		CreatedBy  func(childComplexity int) int
-		ID         func(childComplexity int) int
-		Label      func(childComplexity int) int
-		Number     func(childComplexity int) int
-		Renditions func(childComplexity int) int
-		Revision   func(childComplexity int) int
-		Status     func(childComplexity int) int
-		UpdatedAt  func(childComplexity int) int
+		AssetID     func(childComplexity int) int
+		CreatedAt   func(childComplexity int) int
+		CreatedBy   func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Label       func(childComplexity int) int
+		Number      func(childComplexity int) int
+		Renditions  func(childComplexity int) int
+		Revision    func(childComplexity int) int
+		ScrubSheets func(childComplexity int) int
+		Status      func(childComplexity int) int
+		UpdatedAt   func(childComplexity int) int
 	}
 
 	AssetVersionConnection struct {
@@ -205,6 +209,7 @@ type ComplexityRoot struct {
 		RemoveFileCopy          func(childComplexity int, id string) int
 		RevokeAccess            func(childComplexity int, id string) int
 		SetFileCopyStatus       func(childComplexity int, id string, status sqlc.CopyStatus) int
+		SetScrubSheets          func(childComplexity int, versionID string, sheets []*scrub.SheetInput) int
 		SetServiceAccountActive func(childComplexity int, serviceAccount string, active bool) int
 		SetUserActive           func(childComplexity int, user string, active bool) int
 		SetUserAdmin            func(childComplexity int, user string, admin bool) int
@@ -308,6 +313,29 @@ type ComplexityRoot struct {
 		Role        func(childComplexity int) int
 	}
 
+	ScrubFrame struct {
+		Index  func(childComplexity int) int
+		Sheet  func(childComplexity int) int
+		TimeMs func(childComplexity int) int
+		X      func(childComplexity int) int
+		Y      func(childComplexity int) int
+	}
+
+	ScrubSheet struct {
+		AssetID    func(childComplexity int) int
+		Columns    func(childComplexity int) int
+		CreatedAt  func(childComplexity int) int
+		Frames     func(childComplexity int) int
+		ID         func(childComplexity int) int
+		IntervalMs func(childComplexity int) int
+		Rows       func(childComplexity int) int
+		StartMs    func(childComplexity int) int
+		TileHeight func(childComplexity int) int
+		TileWidth  func(childComplexity int) int
+		URL        func(childComplexity int) int
+		VersionID  func(childComplexity int) int
+	}
+
 	StorageLocation struct {
 		BaseUri   func(childComplexity int) int
 		CreatedAt func(childComplexity int) int
@@ -392,12 +420,15 @@ type AssetResolver interface {
 	MyLevel(ctx context.Context, obj *sqlc.Asset) (sqlc.PermissionLevel, error)
 	Versions(ctx context.Context, obj *sqlc.Asset, first *int, after *string) (*model.AssetVersionConnection, error)
 	Projects(ctx context.Context, obj *sqlc.Asset) ([]*sqlc.AssetProject, error)
+	ScrubSheets(ctx context.Context, obj *sqlc.Asset) ([]*scrub.Sheet, error)
+	ScrubFrame(ctx context.Context, obj *sqlc.Asset, atMs int64) (*scrub.Frame, error)
 }
 type AssetProjectLinkResolver interface {
 	Project(ctx context.Context, obj *sqlc.AssetProject) (*sqlc.Project, error)
 }
 type AssetVersionResolver interface {
 	Renditions(ctx context.Context, obj *sqlc.AssetVersion) ([]*sqlc.Rendition, error)
+	ScrubSheets(ctx context.Context, obj *sqlc.AssetVersion) ([]*scrub.Sheet, error)
 }
 type FileResolver interface {
 	Hashes(ctx context.Context, obj *sqlc.File) ([]*sqlc.FileHash, error)
@@ -443,6 +474,7 @@ type MutationResolver interface {
 	CreateProject(ctx context.Context, input project.ProjectInput) (*sqlc.Project, error)
 	UpdateProject(ctx context.Context, id string, input project.ProjectInput, expectedRevision *int) (*sqlc.Project, error)
 	DeleteProject(ctx context.Context, id string) (bool, error)
+	SetScrubSheets(ctx context.Context, versionID string, sheets []*scrub.SheetInput) ([]*scrub.Sheet, error)
 	ImportSubtitles(ctx context.Context, input subtitle.ImportInput) (*sqlc.SubtitleTrack, error)
 	EditSubtitles(ctx context.Context, trackID string, cues []*subtitle.Cue) (*sqlc.SubtitleTrack, error)
 	DeleteSubtitleTrack(ctx context.Context, id string) (bool, error)
@@ -590,6 +622,23 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Asset.Revision(childComplexity), true
+	case "Asset.scrubFrame":
+		if e.ComplexityRoot.Asset.ScrubFrame == nil {
+			break
+		}
+
+		args, err := ec.field_Asset_scrubFrame_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Asset.ScrubFrame(childComplexity, args["atMs"].(int64)), true
+	case "Asset.scrubSheets":
+		if e.ComplexityRoot.Asset.ScrubSheets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Asset.ScrubSheets(childComplexity), true
 	case "Asset.title":
 		if e.ComplexityRoot.Asset.Title == nil {
 			break
@@ -743,6 +792,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AssetVersion.Revision(childComplexity), true
+	case "AssetVersion.scrubSheets":
+		if e.ComplexityRoot.AssetVersion.ScrubSheets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AssetVersion.ScrubSheets(childComplexity), true
 	case "AssetVersion.status":
 		if e.ComplexityRoot.AssetVersion.Status == nil {
 			break
@@ -1329,6 +1384,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetFileCopyStatus(childComplexity, args["id"].(string), args["status"].(sqlc.CopyStatus)), true
+	case "Mutation.setScrubSheets":
+		if e.ComplexityRoot.Mutation.SetScrubSheets == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setScrubSheets_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetScrubSheets(childComplexity, args["versionId"].(string), args["sheets"].([]*scrub.SheetInput)), true
 	case "Mutation.setServiceAccountActive":
 		if e.ComplexityRoot.Mutation.SetServiceAccountActive == nil {
 			break
@@ -1941,6 +2007,110 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RenditionFile.Role(childComplexity), true
 
+	case "ScrubFrame.index":
+		if e.ComplexityRoot.ScrubFrame.Index == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubFrame.Index(childComplexity), true
+	case "ScrubFrame.sheet":
+		if e.ComplexityRoot.ScrubFrame.Sheet == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubFrame.Sheet(childComplexity), true
+	case "ScrubFrame.timeMs":
+		if e.ComplexityRoot.ScrubFrame.TimeMs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubFrame.TimeMs(childComplexity), true
+	case "ScrubFrame.x":
+		if e.ComplexityRoot.ScrubFrame.X == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubFrame.X(childComplexity), true
+	case "ScrubFrame.y":
+		if e.ComplexityRoot.ScrubFrame.Y == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubFrame.Y(childComplexity), true
+
+	case "ScrubSheet.assetId":
+		if e.ComplexityRoot.ScrubSheet.AssetID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.AssetID(childComplexity), true
+	case "ScrubSheet.columns":
+		if e.ComplexityRoot.ScrubSheet.Columns == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.Columns(childComplexity), true
+	case "ScrubSheet.createdAt":
+		if e.ComplexityRoot.ScrubSheet.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.CreatedAt(childComplexity), true
+	case "ScrubSheet.frames":
+		if e.ComplexityRoot.ScrubSheet.Frames == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.Frames(childComplexity), true
+	case "ScrubSheet.id":
+		if e.ComplexityRoot.ScrubSheet.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.ID(childComplexity), true
+	case "ScrubSheet.intervalMs":
+		if e.ComplexityRoot.ScrubSheet.IntervalMs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.IntervalMs(childComplexity), true
+	case "ScrubSheet.rows":
+		if e.ComplexityRoot.ScrubSheet.Rows == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.Rows(childComplexity), true
+	case "ScrubSheet.startMs":
+		if e.ComplexityRoot.ScrubSheet.StartMs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.StartMs(childComplexity), true
+	case "ScrubSheet.tileHeight":
+		if e.ComplexityRoot.ScrubSheet.TileHeight == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.TileHeight(childComplexity), true
+	case "ScrubSheet.tileWidth":
+		if e.ComplexityRoot.ScrubSheet.TileWidth == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.TileWidth(childComplexity), true
+	case "ScrubSheet.url":
+		if e.ComplexityRoot.ScrubSheet.URL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.URL(childComplexity), true
+	case "ScrubSheet.versionId":
+		if e.ComplexityRoot.ScrubSheet.VersionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScrubSheet.VersionID(childComplexity), true
+
 	case "StorageLocation.baseUri":
 		if e.ComplexityRoot.StorageLocation.BaseUri == nil {
 			break
@@ -2278,6 +2448,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("GrantInput", ec.unmarshalInputGrantInput),
 			graphql.NewInputUnmarshaler("ImportSubtitlesInput", ec.unmarshalInputImportSubtitlesInput),
 			graphql.NewInputUnmarshaler("RegisterFileInput", ec.unmarshalInputRegisterFileInput),
+			graphql.NewInputUnmarshaler("ScrubSheetInput", ec.unmarshalInputScrubSheetInput),
 			graphql.NewInputUnmarshaler("ServiceAccountInput", ec.unmarshalInputServiceAccountInput),
 			graphql.NewInputUnmarshaler("StorageLocationInput", ec.unmarshalInputStorageLocationInput),
 			graphql.NewInputUnmarshaler("SubtitleCueInput", ec.unmarshalInputSubtitleCueInput),
@@ -2996,6 +3167,64 @@ type PageInfo {
   endCursor: String
 }
 `, BuiltIn: false},
+	{Name: "../schema/scrub.graphqls", Input: `"""
+One JPEG of frames in a grid, for scrubbing. Enough on its own to find the frame for any time it
+covers: tile i (row by row from the top left) shows the frame at startMs + i * intervalMs, and
+sits at x = (i % columns) * tileWidth, y = floor(i / columns) * tileHeight.
+"""
+type ScrubSheet {
+  id: ID!
+  assetId: ID!
+  versionId: ID!
+  "Where the signed-in browser gets the JPEG. A sheet never changes: new sheets get new ids."
+  url: String!
+  "Time of the first tile."
+  startMs: Int64!
+  "Time between tiles. Sheets with the same interval form one level; the largest is the coarse sheet."
+  intervalMs: Int!
+  "Tiles in use; the last sheet of a level may be partly empty."
+  frames: Int!
+  columns: Int!
+  rows: Int!
+  tileWidth: Int!
+  tileHeight: Int!
+  createdAt: Time!
+}
+
+"The tile that shows one time."
+type ScrubFrame {
+  sheet: ScrubSheet!
+  index: Int!
+  x: Int!
+  y: Int!
+  "Time of the frame the tile shows, at or before the time asked for."
+  timeMs: Int64!
+}
+
+"Where flows wrote a sheet. Media Brain reads the layout from the JPEG's comment."
+input ScrubSheetInput {
+  locationId: ID!
+  "Relative to the storage location's base URI."
+  path: String!
+}
+
+extend type AssetVersion {
+  "Coarse first, then by time."
+  scrubSheets: [ScrubSheet!]!
+}
+
+extend type Asset {
+  "The sheets of the latest version that has any. Coarse first, then by time."
+  scrubSheets: [ScrubSheet!]!
+  "The finest tile that shows this time, from scrubSheets. Null where no sheet covers it."
+  scrubFrame(atMs: Int64!): ScrubFrame
+}
+
+extend type Mutation {
+  "Administrators only. Replaces the version's scrub sheets with these, read from mounted storage; an empty list removes them. At most 1000."
+  setScrubSheets(versionId: ID!, sheets: [ScrubSheetInput!]!): [ScrubSheet!]!
+}
+`, BuiltIn: false},
 	{Name: "../schema/subtitle.graphqls", Input: `enum TrackKind {
   SUBTITLE
   CC
@@ -3178,6 +3407,10 @@ func (ec *executionContext) childFields_Asset(ctx context.Context, field graphql
 		return ec.fieldContext_Asset_versions(ctx, field)
 	case "projects":
 		return ec.fieldContext_Asset_projects(ctx, field)
+	case "scrubSheets":
+		return ec.fieldContext_Asset_scrubSheets(ctx, field)
+	case "scrubFrame":
+		return ec.fieldContext_Asset_scrubFrame(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Asset", field.Name)
 }
@@ -3244,6 +3477,8 @@ func (ec *executionContext) childFields_AssetVersion(ctx context.Context, field 
 		return ec.fieldContext_AssetVersion_updatedAt(ctx, field)
 	case "renditions":
 		return ec.fieldContext_AssetVersion_renditions(ctx, field)
+	case "scrubSheets":
+		return ec.fieldContext_AssetVersion_scrubSheets(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AssetVersion", field.Name)
 }
@@ -3504,6 +3739,52 @@ func (ec *executionContext) childFields_RenditionFile(ctx context.Context, field
 		return ec.fieldContext_RenditionFile_file(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RenditionFile", field.Name)
+}
+
+func (ec *executionContext) childFields_ScrubFrame(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "sheet":
+		return ec.fieldContext_ScrubFrame_sheet(ctx, field)
+	case "index":
+		return ec.fieldContext_ScrubFrame_index(ctx, field)
+	case "x":
+		return ec.fieldContext_ScrubFrame_x(ctx, field)
+	case "y":
+		return ec.fieldContext_ScrubFrame_y(ctx, field)
+	case "timeMs":
+		return ec.fieldContext_ScrubFrame_timeMs(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ScrubFrame", field.Name)
+}
+
+func (ec *executionContext) childFields_ScrubSheet(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_ScrubSheet_id(ctx, field)
+	case "assetId":
+		return ec.fieldContext_ScrubSheet_assetId(ctx, field)
+	case "versionId":
+		return ec.fieldContext_ScrubSheet_versionId(ctx, field)
+	case "url":
+		return ec.fieldContext_ScrubSheet_url(ctx, field)
+	case "startMs":
+		return ec.fieldContext_ScrubSheet_startMs(ctx, field)
+	case "intervalMs":
+		return ec.fieldContext_ScrubSheet_intervalMs(ctx, field)
+	case "frames":
+		return ec.fieldContext_ScrubSheet_frames(ctx, field)
+	case "columns":
+		return ec.fieldContext_ScrubSheet_columns(ctx, field)
+	case "rows":
+		return ec.fieldContext_ScrubSheet_rows(ctx, field)
+	case "tileWidth":
+		return ec.fieldContext_ScrubSheet_tileWidth(ctx, field)
+	case "tileHeight":
+		return ec.fieldContext_ScrubSheet_tileHeight(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_ScrubSheet_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ScrubSheet", field.Name)
 }
 
 func (ec *executionContext) childFields_StorageLocation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -3769,6 +4050,20 @@ func (ec *executionContext) childFields___Type(ctx context.Context, field graphq
 // endregion ************************** internal!.gotpl ***************************
 
 // region    ***************************** args.gotpl *****************************
+
+func (ec *executionContext) field_Asset_scrubFrame_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "atMs",
+		func(ctx context.Context, v any) (int64, error) {
+			return ec.unmarshalNInt642int64(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["atMs"] = arg0
+	return args, nil
+}
 
 func (ec *executionContext) field_Asset_versions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
@@ -4285,6 +4580,28 @@ func (ec *executionContext) field_Mutation_setFileCopyStatus_args(ctx context.Co
 		return nil, err
 	}
 	args["status"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setScrubSheets_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "versionId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["versionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "sheets",
+		func(ctx context.Context, v any) ([]*scrub.SheetInput, error) {
+			return ec.unmarshalNScrubSheetInput2ᚕᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheetInputᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["sheets"] = arg1
 	return args, nil
 }
 
@@ -5466,6 +5783,82 @@ func (ec *executionContext) fieldContext_Asset_projects(_ context.Context, field
 	return fc, nil
 }
 
+func (ec *executionContext) _Asset_scrubSheets(ctx context.Context, field graphql.CollectedField, obj *sqlc.Asset) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Asset_scrubSheets(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Asset().ScrubSheets(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*scrub.Sheet) graphql.Marshaler {
+			return ec.marshalNScrubSheet2ᚕᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheetᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Asset_scrubSheets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Asset",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ScrubSheet(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Asset_scrubFrame(ctx context.Context, field graphql.CollectedField, obj *sqlc.Asset) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Asset_scrubFrame(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Asset().ScrubFrame(ctx, obj, fc.Args["atMs"].(int64))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *scrub.Frame) graphql.Marshaler {
+			return ec.marshalOScrubFrame2ᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐFrame(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Asset_scrubFrame(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Asset",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ScrubFrame(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Asset_scrubFrame_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _AssetConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *model.AssetConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -5980,6 +6373,38 @@ func (ec *executionContext) fieldContext_AssetVersion_renditions(_ context.Conte
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Rendition(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AssetVersion_scrubSheets(ctx context.Context, field graphql.CollectedField, obj *sqlc.AssetVersion) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AssetVersion_scrubSheets(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.AssetVersion().ScrubSheets(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*scrub.Sheet) graphql.Marshaler {
+			return ec.marshalNScrubSheet2ᚕᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheetᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AssetVersion_scrubSheets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AssetVersion",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ScrubSheet(ctx, field)
 		},
 	}
 	return fc, nil
@@ -8489,6 +8914,50 @@ func (ec *executionContext) fieldContext_Mutation_deleteProject(ctx context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setScrubSheets(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setScrubSheets(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetScrubSheets(ctx, fc.Args["versionId"].(string), fc.Args["sheets"].([]*scrub.SheetInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*scrub.Sheet) graphql.Marshaler {
+			return ec.marshalNScrubSheet2ᚕᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheetᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setScrubSheets(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ScrubSheet(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setScrubSheets_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_importSubtitles(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -10810,6 +11279,406 @@ func (ec *executionContext) fieldContext_RenditionFile_file(_ context.Context, f
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _ScrubFrame_sheet(ctx context.Context, field graphql.CollectedField, obj *scrub.Frame) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubFrame_sheet(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sheet, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v scrub.Sheet) graphql.Marshaler {
+			return ec.marshalNScrubSheet2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheet(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubFrame_sheet(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ScrubFrame",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ScrubSheet(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ScrubFrame_index(ctx context.Context, field graphql.CollectedField, obj *scrub.Frame) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubFrame_index(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Index, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubFrame_index(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubFrame", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ScrubFrame_x(ctx context.Context, field graphql.CollectedField, obj *scrub.Frame) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubFrame_x(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.X, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubFrame_x(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubFrame", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ScrubFrame_y(ctx context.Context, field graphql.CollectedField, obj *scrub.Frame) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubFrame_y(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Y, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubFrame_y(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubFrame", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ScrubFrame_timeMs(ctx context.Context, field graphql.CollectedField, obj *scrub.Frame) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubFrame_timeMs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TimeMs, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubFrame_timeMs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubFrame", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ScrubSheet_id(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ScrubSheet_assetId(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_assetId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AssetID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_assetId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ScrubSheet_versionId(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_versionId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.VersionID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_versionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ScrubSheet_url(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_url(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.URL(), nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_url(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, true, false, "String")
+}
+
+func (ec *executionContext) _ScrubSheet_startMs(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_startMs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartMs, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_startMs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ScrubSheet_intervalMs(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_intervalMs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IntervalMs, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_intervalMs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ScrubSheet_frames(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_frames(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Frames, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_frames(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ScrubSheet_columns(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_columns(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Columns, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_columns(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ScrubSheet_rows(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_rows(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Rows, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_rows(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ScrubSheet_tileWidth(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_tileWidth(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TileWidth, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_tileWidth(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ScrubSheet_tileHeight(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_tileHeight(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TileHeight, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_tileHeight(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ScrubSheet_createdAt(ctx context.Context, field graphql.CollectedField, obj *scrub.Sheet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScrubSheet_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScrubSheet_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScrubSheet", field, false, false, "Time")
 }
 
 func (ec *executionContext) _StorageLocation_id(ctx context.Context, field graphql.CollectedField, obj *sqlc.StorageLocation) (ret graphql.Marshaler) {
@@ -13887,6 +14756,55 @@ func UnmarshalRegisterFileInput(ctx context.Context, raw any) (file.RegisterInpu
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputScrubSheetInput(ctx context.Context, obj any) (scrub.SheetInput, error) {
+	var it scrub.SheetInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"locationId", "path"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "locationId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("locationId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.LocationID = data
+		case "path":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("path"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Path = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalScrubSheetInput unmarshals raw into the ScrubSheetInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalScrubSheetInput(ctx context.Context, raw any) (scrub.SheetInput, error) {
+	var out scrub.SheetInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ScrubSheetInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputServiceAccountInput(ctx context.Context, obj any) (access.ServiceAccountInput, error) {
 	var it access.ServiceAccountInput
 	if obj == nil {
@@ -14598,6 +15516,18 @@ func (ec *executionContext) _Asset(ctx context.Context, sel ast.SelectionSet, ob
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Asset_projects(ctx, field, obj)
 				})
+		case "scrubSheets":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Asset_scrubSheets(ctx, field, obj)
+				})
+		case "scrubFrame":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Asset_scrubFrame(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -14816,6 +15746,12 @@ func (ec *executionContext) _AssetVersion(ctx context.Context, sel ast.Selection
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._AssetVersion_renditions(ctx, field, obj)
+				})
+		case "scrubSheets":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._AssetVersion_scrubSheets(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -15499,6 +16435,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setScrubSheets":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setScrubSheets(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "importSubtitles":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_importSubtitles(ctx, field)
@@ -16143,6 +17086,147 @@ func (ec *executionContext) _RenditionFile(ctx context.Context, sel ast.Selectio
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._RenditionFile_file(ctx, field, obj)
 				})
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var scrubFrameImplementors = []string{"ScrubFrame"}
+
+func (ec *executionContext) _ScrubFrame(ctx context.Context, sel ast.SelectionSet, obj *scrub.Frame) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, scrubFrameImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ScrubFrame")
+		case "sheet":
+			out.Values[i] = ec._ScrubFrame_sheet(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "index":
+			out.Values[i] = ec._ScrubFrame_index(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "x":
+			out.Values[i] = ec._ScrubFrame_x(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "y":
+			out.Values[i] = ec._ScrubFrame_y(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "timeMs":
+			out.Values[i] = ec._ScrubFrame_timeMs(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var scrubSheetImplementors = []string{"ScrubSheet"}
+
+func (ec *executionContext) _ScrubSheet(ctx context.Context, sel ast.SelectionSet, obj *scrub.Sheet) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, scrubSheetImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ScrubSheet")
+		case "id":
+			out.Values[i] = ec._ScrubSheet_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "assetId":
+			out.Values[i] = ec._ScrubSheet_assetId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "versionId":
+			out.Values[i] = ec._ScrubSheet_versionId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "url":
+			out.Values[i] = ec._ScrubSheet_url(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startMs":
+			out.Values[i] = ec._ScrubSheet_startMs(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "intervalMs":
+			out.Values[i] = ec._ScrubSheet_intervalMs(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "frames":
+			out.Values[i] = ec._ScrubSheet_frames(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "columns":
+			out.Values[i] = ec._ScrubSheet_columns(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rows":
+			out.Values[i] = ec._ScrubSheet_rows(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "tileWidth":
+			out.Values[i] = ec._ScrubSheet_tileWidth(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "tileHeight":
+			out.Values[i] = ec._ScrubSheet_tileHeight(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._ScrubSheet_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -17854,6 +18938,53 @@ var (
 	}
 )
 
+func (ec *executionContext) marshalNScrubSheet2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheet(ctx context.Context, sel ast.SelectionSet, v scrub.Sheet) graphql.Marshaler {
+	return ec._ScrubSheet(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNScrubSheet2ᚕᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheetᚄ(ctx context.Context, sel ast.SelectionSet, v []*scrub.Sheet) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNScrubSheet2ᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheet(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNScrubSheet2ᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheet(ctx context.Context, sel ast.SelectionSet, v *scrub.Sheet) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ScrubSheet!")
+		return graphql.Null
+	}
+	return ec._ScrubSheet(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNScrubSheetInput2ᚕᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheetInputᚄ(ctx context.Context, v any) ([]*scrub.SheetInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*scrub.SheetInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNScrubSheetInput2ᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheetInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNScrubSheetInput2ᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐSheetInput(ctx context.Context, v any) (*scrub.SheetInput, error) {
+	res, err := ec.unmarshalInputScrubSheetInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNServiceAccountInput2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋaccessᚐServiceAccountInput(ctx context.Context, v any) (access.ServiceAccountInput, error) {
 	res, err := ec.unmarshalInputServiceAccountInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -18668,6 +19799,13 @@ func (ec *executionContext) marshalORendition2ᚖgithubᚗcomᚋbccᚑmediaᚋme
 		return graphql.Null
 	}
 	return ec._Rendition(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOScrubFrame2ᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐFrame(ctx context.Context, sel ast.SelectionSet, v *scrub.Frame) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ScrubFrame(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOString2ᚕstringᚄ(ctx context.Context, v any) ([]string, error) {

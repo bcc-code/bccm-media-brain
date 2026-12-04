@@ -72,6 +72,17 @@ A new service, or a new dependency of one, must be added to all of them:
 - Postgres cannot drop an enum value: a migration that adds one rebuilds the type in its Down
   (`00003_languages.sql`, `00008_vidispine_import.sql`).
 
+## Reading media files
+
+`internal/mount` is the one place that turns a copy into a path on this server (`LocalPath`:
+`file://` locations only, never outside the base) and opens it (`Copy` picks the first readable
+copy of a file). `media` and `scrub` both use it. Media Brain never writes to storage; only the
+`scrub-sheets` scenario writes its JPEGs, under the system's temporary directory.
+
+`scrub.Plan` is the sheet layout decided on 2026-11-11 and `fake.ScrubSheet` draws a sheet with
+its comment; flows has its own copy of the plan. A change to the comment's JSON needs a new
+`scrub` format number and the same change in flows.
+
 ## Config
 
 `internal/config/config.go`: flat fields on `Config`, the env name in a trailing comment. Plain

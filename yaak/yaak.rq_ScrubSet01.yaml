@@ -1,0 +1,54 @@
+type: http_request
+model: http_request
+id: rq_ScrubSet01
+createdAt: 2026-12-04T14:00:00
+updatedAt: 2026-12-04T14:00:00
+workspaceId: wk_tPlK1TUEUQ
+folderId: fl_Xz143881TC
+authentication: {}
+authenticationType: null
+body:
+  query: |
+    mutation($v: ID!, $s: [ScrubSheetInput!]!) {
+      setScrubSheets(versionId: $v, sheets: $s) {
+        id url startMs intervalMs frames columns rows tileWidth tileHeight
+      }
+    }
+  variables: |-
+    {
+      "v": "${[ version_id ]}",
+      "s": [
+        { "locationId": "${[ location_id ]}", "path": "AS-example/run/coarse.jpg" },
+        { "locationId": "${[ location_id ]}", "path": "AS-example/run/fine-0000.jpg" }
+      ]
+    }
+bodyType: graphql
+description: 'What flows calls: replaces the version''s scrub sheets with JPEGs it wrote to a mounted storage location. The layout is read from each JPEG''s comment.'
+headers:
+- enabled: true
+  name: Content-Type
+  value: application/json
+  id: ScrubSetHd1
+method: POST
+name: Set scrub sheets (admin)
+sortPriority: 2600.0
+url: ${[ base_url ]}/query
+urlParameters: []
+settingSendCookies:
+  enabled: false
+  value: true
+settingStoreCookies:
+  enabled: false
+  value: true
+settingValidateCertificates:
+  enabled: false
+  value: true
+settingFollowRedirects:
+  enabled: false
+  value: true
+settingRequestTimeout:
+  enabled: false
+  value: 0
+settingHttpVersion:
+  enabled: false
+  value: auto

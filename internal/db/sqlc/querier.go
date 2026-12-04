@@ -27,6 +27,7 @@ type Querier interface {
 	CreateProgram(ctx context.Context, arg CreateProgramParams) (Program, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
 	CreateRendition(ctx context.Context, arg CreateRenditionParams) (Rendition, error)
+	CreateScrubSheet(ctx context.Context, arg CreateScrubSheetParams) (ScrubSheet, error)
 	CreateServiceAccount(ctx context.Context, arg CreateServiceAccountParams) (AppUser, error)
 	CreateStorageLocation(ctx context.Context, arg CreateStorageLocationParams) (StorageLocation, error)
 	CreateSubtitleTrack(ctx context.Context, arg CreateSubtitleTrackParams) (SubtitleTrack, error)
@@ -42,6 +43,7 @@ type Querier interface {
 	DeleteProgram(ctx context.Context, id string) (int64, error)
 	DeleteProject(ctx context.Context, id string) (int64, error)
 	DeleteRendition(ctx context.Context, id string) (int64, error)
+	DeleteScrubSheets(ctx context.Context, versionID string) error
 	DeleteStorageLocation(ctx context.Context, id string) (int64, error)
 	DeleteSubtitleTrack(ctx context.Context, id string) (int64, error)
 	DetachFile(ctx context.Context, arg DetachFileParams) (int64, error)
@@ -62,6 +64,7 @@ type Querier interface {
 	GetPrograms(ctx context.Context, ids []string) ([]Program, error)
 	GetProject(ctx context.Context, id string) (Project, error)
 	GetRendition(ctx context.Context, id string) (GetRenditionRow, error)
+	GetScrubSheet(ctx context.Context, id string) (GetScrubSheetRow, error)
 	GetServiceAccountByName(ctx context.Context, name string) (AppUser, error)
 	GetStorageLocation(ctx context.Context, id string) (StorageLocation, error)
 	GetStorageLocationByName(ctx context.Context, name string) (StorageLocation, error)
@@ -96,6 +99,10 @@ type Querier interface {
 	ListRenditionFiles(ctx context.Context, renditionIds []string) ([]RenditionFile, error)
 	ListRenditionTracks(ctx context.Context, renditionIds []string) ([]SubtitleTrack, error)
 	ListRenditions(ctx context.Context, versionIds []string) ([]Rendition, error)
+	// The sheets of each asset's latest version that has any.
+	ListScrubSheetsOfAssets(ctx context.Context, assetIds []string) ([]ListScrubSheetsOfAssetsRow, error)
+	// Coarse first: the largest interval, then by time.
+	ListScrubSheetsOfVersions(ctx context.Context, versionIds []string) ([]ListScrubSheetsOfVersionsRow, error)
 	ListServiceAccounts(ctx context.Context) ([]AppUser, error)
 	ListStorageLocations(ctx context.Context) ([]StorageLocation, error)
 	ListSubtitleCues(ctx context.Context, arg ListSubtitleCuesParams) ([]ListSubtitleCuesRow, error)

@@ -1809,6 +1809,20 @@ type SavedSearch struct {
 	UpdatedAt time.Time       `json:"updated_at"`
 }
 
+type ScrubSheet struct {
+	ID         string    `json:"id"`
+	VersionID  string    `json:"version_id"`
+	FileID     string    `json:"file_id"`
+	StartMs    int64     `json:"start_ms"`
+	IntervalMs int32     `json:"interval_ms"`
+	Frames     int32     `json:"frames"`
+	Columns    int32     `json:"columns"`
+	Rows       int32     `json:"rows"`
+	TileWidth  int32     `json:"tile_width"`
+	TileHeight int32     `json:"tile_height"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
 type StorageLocation struct {
 	ID        string       `json:"id"`
 	Name      string       `json:"name"`

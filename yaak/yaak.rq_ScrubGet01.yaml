@@ -1,0 +1,52 @@
+type: http_request
+model: http_request
+id: rq_ScrubGet01
+createdAt: 2026-12-04T14:00:00
+updatedAt: 2026-12-04T14:00:00
+workspaceId: wk_tPlK1TUEUQ
+folderId: fl_Xz143881TC
+authentication: {}
+authenticationType: null
+body:
+  query: |
+    query($id: ID!, $t: Int64!) {
+      asset(id: $id) {
+        scrubSheets { id url startMs intervalMs frames columns rows tileWidth tileHeight }
+        scrubFrame(atMs: $t) { index x y timeMs sheet { id url } }
+      }
+    }
+  variables: |-
+    {
+      "id": "${[ asset_id ]}",
+      "t": 60000
+    }
+bodyType: graphql
+description: 'The sheets of the asset''s latest version that has any, and the tile that shows one time (what search would ask).'
+headers:
+- enabled: true
+  name: Content-Type
+  value: application/json
+  id: ScrubGetHd1
+method: POST
+name: Scrub sheets and frame
+sortPriority: 2610.0
+url: ${[ base_url ]}/query
+urlParameters: []
+settingSendCookies:
+  enabled: false
+  value: true
+settingStoreCookies:
+  enabled: false
+  value: true
+settingValidateCertificates:
+  enabled: false
+  value: true
+settingFollowRedirects:
+  enabled: false
+  value: true
+settingRequestTimeout:
+  enabled: false
+  value: 0
+settingHttpVersion:
+  enabled: false
+  value: auto

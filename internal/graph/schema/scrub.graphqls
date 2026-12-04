@@ -1,0 +1,57 @@
+"""
+One JPEG of frames in a grid, for scrubbing. Enough on its own to find the frame for any time it
+covers: tile i (row by row from the top left) shows the frame at startMs + i * intervalMs, and
+sits at x = (i % columns) * tileWidth, y = floor(i / columns) * tileHeight.
+"""
+type ScrubSheet {
+  id: ID!
+  assetId: ID!
+  versionId: ID!
+  "Where the signed-in browser gets the JPEG. A sheet never changes: new sheets get new ids."
+  url: String!
+  "Time of the first tile."
+  startMs: Int64!
+  "Time between tiles. Sheets with the same interval form one level; the largest is the coarse sheet."
+  intervalMs: Int!
+  "Tiles in use; the last sheet of a level may be partly empty."
+  frames: Int!
+  columns: Int!
+  rows: Int!
+  tileWidth: Int!
+  tileHeight: Int!
+  createdAt: Time!
+}
+
+"The tile that shows one time."
+type ScrubFrame {
+  sheet: ScrubSheet!
+  index: Int!
+  x: Int!
+  y: Int!
+  "Time of the frame the tile shows, at or before the time asked for."
+  timeMs: Int64!
+}
+
+"Where flows wrote a sheet. Media Brain reads the layout from the JPEG's comment."
+input ScrubSheetInput {
+  locationId: ID!
+  "Relative to the storage location's base URI."
+  path: String!
+}
+
+extend type AssetVersion {
+  "Coarse first, then by time."
+  scrubSheets: [ScrubSheet!]!
+}
+
+extend type Asset {
+  "The sheets of the latest version that has any. Coarse first, then by time."
+  scrubSheets: [ScrubSheet!]!
+  "The finest tile that shows this time, from scrubSheets. Null where no sheet covers it."
+  scrubFrame(atMs: Int64!): ScrubFrame
+}
+
+extend type Mutation {
+  "Administrators only. Replaces the version's scrub sheets with these, read from mounted storage; an empty list removes them. At most 1000."
+  setScrubSheets(versionId: ID!, sheets: [ScrubSheetInput!]!): [ScrubSheet!]!
+}

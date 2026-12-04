@@ -23,6 +23,7 @@ import (
 	"github.com/bcc-media/mediabrain/internal/graph"
 	"github.com/bcc-media/mediabrain/internal/media"
 	"github.com/bcc-media/mediabrain/internal/project"
+	"github.com/bcc-media/mediabrain/internal/scrub"
 	"github.com/bcc-media/mediabrain/internal/subtitle"
 	"github.com/bcc-media/mediabrain/internal/vidispineimport"
 	"github.com/bcc-media/mediabrain/internal/webui"
@@ -81,6 +82,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		AssetsSvc:    asset.NewService(q, tx),
 		SubtitlesSvc: subtitle.NewService(q, tx),
 		VidispineSvc: vidispineimport.NewService(q, tx, vidispineSrc),
+		ScrubSvc:     scrub.NewService(q, tx),
 	}
 	opts := HandlerOptions{
 		Playground: cfg.Playground,

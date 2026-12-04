@@ -80,3 +80,12 @@ func deref(p *int) int {
 	}
 	return *p
 }
+
+// values copies a list of input objects, which gqlgen hands over as pointers.
+func values[T any](in []*T) []T {
+	out := make([]T, len(in))
+	for i, v := range in {
+		out[i] = *v
+	}
+	return out
+}

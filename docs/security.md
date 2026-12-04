@@ -200,8 +200,9 @@ site cannot read their responses.
 ## Administrators
 
 `app_user.is_admin` marks system administrators. They bypass grant checks and are the only ones
-who manage programs (create/delete), storage locations and files, and who import from Vidispine
-(an import registers files and may create a storage location).
+who manage programs (create/delete), storage locations and files, who import from Vidispine
+(an import registers files and may create a storage location), and who set scrub sheets (that
+registers files, and reads them from mounted storage).
 
 - First administrator: `mediabrain admin grant <email>` (`make admin-grant u=...`). The user must
   have signed in once; promoting an address nobody has proven they own would be a takeover path.
@@ -273,6 +274,10 @@ to every caller. Dev-data scenarios and the CLI run as an explicit system princi
   location on another host, is skipped, and only regular files are served. `Cache-Control:
   private` keeps shared caches from holding a preview. It has no deadline (a video streams as long
   as it is watched).
+- `/media/scrub/{id}` follows the same rules (VIEW on the sheet's asset, 404 otherwise, only
+  below the location's path). `setScrubSheets` reads files only below a location's `file://` path,
+  at most 32 MB each, and keeps only a JPEG with a valid scrub comment, so it cannot be used to
+  register an arbitrary file on the mount; its errors name the sheet, never the server's path.
 - **Query cost.** One operation may cost at most 1 000 000, where a list counts its selection
   once per item it may return (`internal/graph/complexity.go`; the sums the limit was chosen
   from are in `complexity_test.go`). The number is roughly how many values the answer could

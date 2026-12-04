@@ -7,6 +7,7 @@ import (
 	"github.com/bcc-media/mediabrain/internal/db/sqlc"
 	"github.com/bcc-media/mediabrain/internal/domain"
 	"github.com/bcc-media/mediabrain/internal/graph/loader"
+	"github.com/bcc-media/mediabrain/internal/scrub"
 	"github.com/bcc-media/mediabrain/internal/subtitle"
 )
 
@@ -40,6 +41,8 @@ type loaders struct {
 	programs       *loader.Loader[string, sqlc.Program]
 	projects       *loader.Loader[string, sqlc.Project]
 	groups         *loader.Loader[string, []sqlc.UserGroup]
+	versionScrub   *loader.Loader[string, []scrub.Sheet]
+	assetScrub     *loader.Loader[string, []scrub.Sheet]
 
 	// Loaders for fields with arguments, one per distinct argument value.
 	mu              sync.Mutex
@@ -73,6 +76,8 @@ func newLoaders(r *Resolver) *loaders {
 		programs:       loader.New(r.ProjectsSvc.ProgramsByID),
 		projects:       loader.New(r.ProjectsSvc.ProjectsByID),
 		groups:         loader.New(r.AccessSvc.GroupsFor),
+		versionScrub:   loader.New(r.ScrubSvc.OfVersions),
+		assetScrub:     loader.New(r.ScrubSvc.OfAssets),
 
 		r:               r,
 		subs:            r.SubtitlesSvc,

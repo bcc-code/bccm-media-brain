@@ -26,6 +26,7 @@ import (
 	"github.com/bcc-media/mediabrain/internal/file"
 	"github.com/bcc-media/mediabrain/internal/graph"
 	"github.com/bcc-media/mediabrain/internal/project"
+	"github.com/bcc-media/mediabrain/internal/scrub"
 	"github.com/bcc-media/mediabrain/internal/subtitle"
 	"github.com/bcc-media/mediabrain/internal/vidispineimport"
 	"github.com/bcc-media/mediabrain/pkg/vidispine"
@@ -95,6 +96,7 @@ func probedServices(p *probe) *graph.Resolver {
 	src, _ := vidispine.New(vsServer.Config())
 	return &graph.Resolver{
 		VidispineSvc: vidispineimport.NewService(q, tx, src),
+		ScrubSvc:     scrub.NewService(q, tx),
 		AccessSvc:    access.NewService(q, tx), ProjectsSvc: project.NewService(q, tx), FilesSvc: file.NewService(q, tx),
 		AssetsSvc: asset.NewService(q, tx), SubtitlesSvc: subtitle.NewService(q, tx),
 	}
@@ -121,10 +123,10 @@ func exec(t *testing.T, as access.Principal, failAt int64, query string, vars ma
 // deepQuery touches every nested field. Its lists are short to keep its cost well under
 // graph.ComplexityLimit: what costs most is 15 assets x 10 assumed renditions x 2 exports at 500.
 const deepQuery = `query($t: String) { assets(filter: {title: $t}, first: 15) { pageInfo { hasNextPage endCursor } nodes {
-	id myLevel type { name }
+	id myLevel type { name } scrubSheets { url } scrubFrame(atMs: 1000) { x sheet { id } }
 	projects { role project { id program { code projects(first: 5) { nodes { id } } all: projects { nodes { id } pageInfo { hasNextPage } } } } }
 	later: versions(first: 2, after: "MQ") { nodes { number } }
-	versions(first: 1) { pageInfo { endCursor } nodes { number renditions { kind
+	versions(first: 1) { pageInfo { endCursor } nodes { number scrubSheets { id } renditions { kind
 		files { role file { id hashes { algo value } copies { path location { name } } } }
 		subtitleTracks { revision cues(first: 10) { nodes { text } } srt: export(format: SRT) }
 		history: subtitleTracks(history: true) { revision cues(first: 1) { nodes { text } pageInfo { hasNextPage } } } } } }
@@ -309,7 +311,10 @@ func TestDatabaseFailuresAreContained(t *testing.T) {
 	w.admin.must(t, importFromVidispine, map[string]any{"in": map[string]any{"itemId": vidispineItem(w.f, newVidispineStorage()).ID, "typeId": 1}}, &imp)
 	imported := imp.ImportFromVidispine.ID
 	machine := signInService(t, false)
+	scrubStore := newScrubStorage(t, w.admin)
+	scrubIn := scrubStore.write(t, "sweep", scrub.Plan(250_000, 40, 24, 14)...)
 	asAdmin := []operation{
+		{"set scrub sheets", setScrubSheets, func() map[string]any { return map[string]any{"v": w.c1.version, "s": scrubIn} }},
 		{"admin lists", `{ users(filter: {search: "e", kind: PERSON}) { nodes { id groups { id } } } userGroups { id } files { nodes { id } } storageLocations { id } }`, fixed(nil)},
 		{"create program", createProgram, func() map[string]any {
 			in := w.f.Program()

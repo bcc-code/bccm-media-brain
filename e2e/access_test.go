@@ -154,6 +154,7 @@ func TestAdminOnlyOperations(t *testing.T) {
 		"search users":      {`{ users(filter: {search: "a", kind: PERSON}) { nodes { id groups { id } } } }`, nil},
 		"vidispine import":  {importFromVidispine, map[string]any{"in": map[string]any{"itemId": vidispineItem(w.f, newVidispineStorage()).ID, "typeId": 1, "projectId": w.projectA}}},
 		"vidispine refresh": {refreshFromVidispine, map[string]any{"id": w.c1.asset}},
+		"set scrub sheets":  {setScrubSheets, map[string]any{"v": w.c1.version, "s": []any{}}},
 	} {
 		t.Run(name, func(t *testing.T) { editor.fails(t, "FORBIDDEN", c.query, c.vars) })
 	}

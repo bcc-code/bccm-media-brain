@@ -99,6 +99,23 @@ every import and every edit writes a **new revision** that points at its parent,
   still accepts and returns `model` as a deprecated name for it.
 - `asset_id` on tracks and cues is a copy kept for permission filtering and later search.
 
+## Scrub sheets
+
+`scrub_sheet` (`SC-`): one JPEG of frames in a grid, for scrubbing through a version and for
+showing the frame of a search hit. Flows makes them; Media Brain registers and serves them.
+
+- A row is enough on its own to find a frame: tile `i` (row by row from the top left) shows the
+  frame at `start_ms + i * interval_ms`, at `x = (i % columns) * tile_width`,
+  `y = floor(i / columns) * tile_height`. `frames` may be less than `columns * rows` on the last
+  sheet of a level.
+- There is no level column: sheets of one `interval_ms` form a level, and the largest interval is
+  the coarse sheet. Two sheets of one version and interval may not overlap in time.
+- The JPEG is a registered `file` (`file_id`, deleting the file is refused while a sheet uses it)
+  with its copy on a mounted storage location. The layout columns are read from the JPEG's comment
+  when the sheets are registered (`internal/scrub`, format in `ReadLayout`), never sent separately.
+- A version's sheets are replaced as a set (`setScrubSheets`), so a sheet never changes: new sheets
+  get new ids, and the files of the old ones stay registered.
+
 ## Reference data
 
 `asset_type` and `language` are seeded by migrations and read-only through the API. Dev-data

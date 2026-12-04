@@ -9,6 +9,7 @@ import (
 	"github.com/bcc-media/mediabrain/internal/asset"
 	"github.com/bcc-media/mediabrain/internal/file"
 	"github.com/bcc-media/mediabrain/internal/project"
+	"github.com/bcc-media/mediabrain/internal/scrub"
 	"github.com/bcc-media/mediabrain/internal/subtitle"
 	"github.com/bcc-media/mediabrain/internal/vidispineimport"
 )
@@ -20,4 +21,5 @@ type Resolver struct {
 	AssetsSvc    *asset.Service
 	SubtitlesSvc *subtitle.Service
 	VidispineSvc *vidispineimport.Service
+	ScrubSvc     *scrub.Service
 }

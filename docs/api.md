@@ -9,6 +9,18 @@ of an `encode` rendition with purpose `preview`), for anyone who may view the as
 `Range` requests so a video element can seek. It is read from a copy on a storage location with a
 `file://` address, which must be mounted on the server at that path. 404 for any other rendition
 or anything the caller may not see, 401 without sign-in, 503 when no copy can be read.
+`GET /media/scrub/{id}` serves a scrub sheet's JPEG the same way, for anyone who may view the
+asset, cached by the browser for a year (a sheet never changes).
+
+Scrub sheets: flows writes the JPEGs, each with its layout as a JSON comment
+(`{"scrub":1,"startMs":0,"intervalMs":1000,"frames":96,"columns":10,"rows":10,"tileWidth":240,"tileHeight":136}`),
+to a storage location Media Brain has mounted, then calls `setScrubSheets(versionId, sheets:
+[{locationId, path}])` (administrators). It replaces the version's sheets in one transaction and
+refuses with `INVALID_INPUT` on `sheets[i].path` a sheet it cannot read, without a scrub comment,
+or whose grid does not match the picture, and on `sheets[i]` one that overlaps another of its
+interval. `Asset.scrubSheets` gives the sheets of the latest version that has any (coarse first),
+`AssetVersion.scrubSheets` those of one version, and `Asset.scrubFrame(atMs)` the finest tile that
+shows a time, for search hits.
 
 Conventions:
 

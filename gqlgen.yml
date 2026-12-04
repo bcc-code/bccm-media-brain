@@ -127,6 +127,15 @@ models:
   RegisterFileInput:
     model:
       - github.com/bcc-media/mediabrain/internal/file.RegisterInput
+  ScrubSheet:
+    model:
+      - github.com/bcc-media/mediabrain/internal/scrub.Sheet
+  ScrubFrame:
+    model:
+      - github.com/bcc-media/mediabrain/internal/scrub.Frame
+  ScrubSheetInput:
+    model:
+      - github.com/bcc-media/mediabrain/internal/scrub.SheetInput
   AssetType:
     model:
       - github.com/bcc-media/mediabrain/internal/db/sqlc.AssetType
