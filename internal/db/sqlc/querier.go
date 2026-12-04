@@ -19,6 +19,8 @@ type Querier interface {
 	// The first sign-in of a service account that was created by name: from here on it is found
 	// by the subject of its token.
 	BindServiceAccount(ctx context.Context, arg BindServiceAccountParams) (AppUser, error)
+	// Records a request unless one is still in progress; no row means another is.
+	ClaimScrubRequest(ctx context.Context, arg ClaimScrubRequestParams) (string, error)
 	CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset, error)
 	CreateAssetVersion(ctx context.Context, arg CreateAssetVersionParams) (AssetVersion, error)
 	CreateFile(ctx context.Context, arg CreateFileParams) (File, error)
@@ -43,6 +45,7 @@ type Querier interface {
 	DeleteProgram(ctx context.Context, id string) (int64, error)
 	DeleteProject(ctx context.Context, id string) (int64, error)
 	DeleteRendition(ctx context.Context, id string) (int64, error)
+	DeleteScrubRequest(ctx context.Context, assetID string) error
 	DeleteScrubSheets(ctx context.Context, versionID string) error
 	DeleteStorageLocation(ctx context.Context, id string) (int64, error)
 	DeleteSubtitleTrack(ctx context.Context, id string) (int64, error)
@@ -117,6 +120,8 @@ type Querier interface {
 	ProgramSeenViaProject(ctx context.Context, arg ProgramSeenViaProjectParams) (bool, error)
 	RemoveSSOMemberships(ctx context.Context, arg RemoveSSOMembershipsParams) error
 	ScopeLevel(ctx context.Context, arg ScopeLevelParams) (PermissionLevel, error)
+	// What each asset has: sheets, a request still in progress (an hour), a preview to make them from.
+	ScrubStatuses(ctx context.Context, assetIds []string) ([]ScrubStatusesRow, error)
 	SetAssetMetadataKey(ctx context.Context, arg SetAssetMetadataKeyParams) (Asset, error)
 	SetFileCopyStatus(ctx context.Context, arg SetFileCopyStatusParams) (FileCopy, error)
 	SetPersonActive(ctx context.Context, arg SetPersonActiveParams) (AppUser, error)

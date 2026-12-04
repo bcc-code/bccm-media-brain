@@ -79,6 +79,11 @@ A new service, or a new dependency of one, must be added to all of them:
 copy of a file). `media` and `scrub` both use it. Media Brain never writes to storage; only the
 `scrub-sheets` scenario writes its JPEGs, under the system's temporary directory.
 
+`internal/flows` starts workflows through flows' httpin (`StartScrubSheets`);
+`internal/flows/flowstest` stands in for it in tests (e2e's `flowsServer`). `scrub.Service.Flows`
+is set only in `app.New`, from `FLOWS_URL`, and in e2e's `probedServices`; without it a request
+answers `UNAVAILABLE`.
+
 `scrub.Plan` is the sheet layout decided on 2026-11-11 and `fake.ScrubSheet` draws a sheet with
 its comment; flows has its own copy of the plan. A change to the comment's JSON needs a new
 `scrub` format number and the same change in flows.

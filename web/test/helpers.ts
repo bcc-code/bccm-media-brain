@@ -106,6 +106,7 @@ export function assetDetail(over: Partial<AssetDetail> = {}): AssetDetail {
     createdAt: '2026-10-04T13:40:00Z',
     updatedAt: '2026-11-24T14:08:00Z',
     myLevel: 'EDIT',
+    scrubStatus: 'READY',
     type: { name: 'Programme' },
     projects: [
       { role: 'SOURCE', linkOrigin: 'FOLDER', project: { id: 'PJ-1', code: 'AC26', name: 'Autumn conference' } },

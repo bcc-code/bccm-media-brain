@@ -2,6 +2,20 @@
 
 Newest first. Each entry: what changed, why, and what was left out on purpose.
 
+## 2026-12-04 — Missing scrub sheets are made when an asset is opened
+
+- Opening an asset page without sheets calls `requestScrubSheets`, which starts flows'
+  `ScrubSheetsMediaBrain` through httpin (`FLOWS_URL`, new). Why on opening: generation follows what
+  people look at, and nothing runs for assets nobody opens. A background sweep of the catalog was
+  left out for now.
+- `scrub_request` keeps one request per asset for an hour, so reopening the page starts nothing;
+  flows joins a second trigger to the running workflow too (workflow id per asset). After an
+  hour without sheets the run is taken to have failed and is asked for again. A request flows
+  refuses is forgotten at once. Registering sheets clears it.
+- `Asset.scrubStatus` (READY, PENDING, NONE, NO_PREVIEW) for the page. VIEW is enough to ask: it
+  is what opening the page does, and it is bounded to one run per asset an hour.
+- The page shows the status in the details; it does not poll, and does not show the sheets yet.
+
 ## 2026-12-04 — Scrub sheets: registered from flows, served to the browser
 
 - `scrub_sheet`: one JPEG of frames in a grid per row, enough on its own to find the tile for a

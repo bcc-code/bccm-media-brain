@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cuesAt, layerTag, useAsset, type Layer } from '../app/composables/useAsset'
+import { cuesAt, layerTag, useAsset, type Layer, type ScrubStatus } from '../app/composables/useAsset'
 import { apiError, assetDetail, cue, cuePage, fakeFetch, history, json, loaded, revision, said } from './helpers'
 
 /** A layer as "<tag>: <text>", with changed words in brackets. */
@@ -138,5 +138,35 @@ describe('cuesAt and layerTag', () => {
 
   it('names a revision by language, number and source', () => {
     expect(layerTag(revision({ language: null, revision: 2 }))).toBe('No language r2')
+  })
+
+  it('asks for scrub sheets in the background when the asset has none, and lives without them', async () => {
+    const settle = () => new Promise((r) => setTimeout(r))
+    const noTracks = (scrubStatus: ScrubStatus) => json({ data: { asset: assetDetail({ scrubStatus }), subtitleTracks: [] } })
+
+    let { fetcher, sent } = fakeFetch(noTracks('NONE'), json({ data: { requestScrubSheets: 'PENDING' } }))
+    let a = useAsset(fetcher)
+    await a.load('AS-1')
+    await settle()
+    expect(sent[1]!.query).toContain('requestScrubSheets(assetId: $id)')
+    expect(sent[1]!.variables).toEqual({ id: 'AS-1' })
+    expect(a.asset.value?.scrubStatus).toBe('PENDING')
+
+    // A failed request leaves the page as it was.
+    ;({ fetcher, sent } = fakeFetch(noTracks('NONE'), apiError('internal error', { code: 'INTERNAL' })))
+    a = useAsset(fetcher)
+    await a.load('AS-1')
+    await settle()
+    expect(a.asset.value?.scrubStatus).toBe('NONE')
+    expect(a.error.value).toBeNull()
+
+    // Sheets that are there, being made or impossible are not asked for.
+    for (const status of ['READY', 'PENDING', 'NO_PREVIEW'] as const) {
+      ;({ fetcher, sent } = fakeFetch(noTracks(status)))
+      a = useAsset(fetcher)
+      await a.load('AS-1')
+      await settle()
+      expect(sent).toHaveLength(1)
+    }
   })
 })

@@ -24,6 +24,9 @@ export interface Version {
   renditions: Rendition[]
 }
 
+/** Where an asset's scrub sheets are (ScrubStatus in the API). */
+export type ScrubStatus = 'READY' | 'PENDING' | 'NONE' | 'NO_PREVIEW' | 'UNAVAILABLE'
+
 export interface AssetDetail {
   id: string
   revision: number
@@ -40,6 +43,7 @@ export interface AssetDetail {
   myLevel: string
   type: { name: string }
   projects: { role: string; linkOrigin: string; project: { id: string; code: string; name: string } | null }[]
+  scrubStatus: ScrubStatus
   /** Oldest first. */
   versions: { nodes: Version[] }
 }
@@ -61,7 +65,7 @@ export function layerTag(r: Revision): string {
 /** The versions an asset page reads; an asset has a handful. */
 const VERSIONS = 50
 
-const ASSET = `id revision title description capturedAt camera reel metadata legacyIds originalLanguage createdAt updatedAt myLevel
+const ASSET = `id revision title description capturedAt camera reel metadata legacyIds originalLanguage createdAt updatedAt myLevel scrubStatus
   type { name }
   projects { role linkOrigin project { id code name } }
   versions(first: ${VERSIONS}) { nodes { id number label status renditions {
@@ -117,6 +121,7 @@ export function useAsset(fetcher?: Fetcher) {
         return
       }
       asset.value = data.asset
+      if (data.asset.scrubStatus === 'NONE') void requestScrub(id)
       tracks.value = grouped(data.subtitleTracks)
       const first = tracks.value.find((t) => t.language === data.asset!.originalLanguage) ?? tracks.value[0]
       if (first) await toggle(first.revisions[0]!.id)
@@ -127,6 +132,23 @@ export function useAsset(fetcher?: Fetcher) {
       else error.value = err
     } finally {
       loading.value = false
+    }
+  }
+
+  /**
+   * Asks for the asset's scrub sheets, which flows makes in the background. The page does not
+   * wait for it, and a failure only leaves the status as it was: the page works without sheets.
+   */
+  async function requestScrub(id: string) {
+    try {
+      const data = await gql<{ requestScrubSheets: ScrubStatus }>(
+        `mutation RequestScrub($id: ID!) { requestScrubSheets(assetId: $id) }`,
+        { id },
+        fetcher,
+      )
+      if (asset.value?.id === id) asset.value.scrubStatus = data.requestScrubSheets
+    } catch {
+      // Nothing to show: the next visit asks again.
     }
   }
 

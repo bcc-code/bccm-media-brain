@@ -20,6 +20,7 @@ import (
 	"github.com/bcc-media/mediabrain/internal/db/sqlc"
 	"github.com/bcc-media/mediabrain/internal/devdata"
 	"github.com/bcc-media/mediabrain/internal/file"
+	"github.com/bcc-media/mediabrain/internal/flows"
 	"github.com/bcc-media/mediabrain/internal/graph"
 	"github.com/bcc-media/mediabrain/internal/media"
 	"github.com/bcc-media/mediabrain/internal/project"
@@ -58,6 +59,12 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("app: VIDISPINE_URL: %w", err)
 	}
+	var flowsClient scrub.Starter
+	if cfg.FlowsURL != "" {
+		if flowsClient, err = flows.New(cfg.FlowsURL); err != nil {
+			return nil, fmt.Errorf("app: FLOWS_URL: %w", err)
+		}
+	}
 	if cfg.AutoMigrate {
 		if err := db.MigrateUp(ctx, cfg.DatabaseURL); err != nil {
 			return nil, err
@@ -75,6 +82,8 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 
 	q, tx := sqlc.New(pool), db.PoolTx(pool)
 	accessSvc := access.NewService(q, tx)
+	scrubSvc := scrub.NewService(q, tx)
+	scrubSvc.Flows = flowsClient
 	resolver := &graph.Resolver{
 		AccessSvc:    accessSvc,
 		ProjectsSvc:  project.NewService(q, tx),
@@ -82,7 +91,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		AssetsSvc:    asset.NewService(q, tx),
 		SubtitlesSvc: subtitle.NewService(q, tx),
 		VidispineSvc: vidispineimport.NewService(q, tx, vidispineSrc),
-		ScrubSvc:     scrub.NewService(q, tx),
+		ScrubSvc:     scrubSvc,
 	}
 	opts := HandlerOptions{
 		Playground: cfg.Playground,

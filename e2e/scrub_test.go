@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/bcc-media/mediabrain/internal/access"
+	"github.com/bcc-media/mediabrain/internal/app"
 	"github.com/bcc-media/mediabrain/internal/db"
 	"github.com/bcc-media/mediabrain/internal/db/sqlc"
 	"github.com/bcc-media/mediabrain/internal/fake"
@@ -271,5 +272,133 @@ func TestScrubSheetsRefused(t *testing.T) {
 	w.admin.must(t, `query($id: ID!) { assetVersion(id: $id) { scrubSheets { id } } }`, map[string]any{"id": w.c1.version}, &out)
 	if len(out.AssetVersion.ScrubSheets) != 1 || out.AssetVersion.ScrubSheets[0].ID != before[0].ID {
 		t.Fatalf("after the conflict = %+v", out.AssetVersion)
+	}
+}
+
+const requestScrubSheets = `mutation($id: ID!) { requestScrubSheets(assetId: $id) }`
+
+// newPreviewAsset is an asset whose version has a preview rendition, so sheets can be made.
+func newPreviewAsset(t *testing.T, admin user, f *fake.Faker, projectID string) string {
+	t.Helper()
+	a := newAsset(t, admin, f, projectID)
+	admin.must(t, `mutation($v: ID!) { createRendition(versionId: $v, input: {kind: ENCODE, purpose: "preview"}) { id } }`,
+		map[string]any{"v": newVersion(t, admin, a)}, nil)
+	return a
+}
+
+func TestScrubRequests(t *testing.T) {
+	w := newWorld(t, 143)
+	flowsServer.Started()
+	status := func(u user, assetID string) string {
+		t.Helper()
+		var out struct{ Asset struct{ ScrubStatus string } }
+		u.must(t, `query($id: ID!) { asset(id: $id) { scrubStatus } }`, map[string]any{"id": assetID}, &out)
+		return out.Asset.ScrubStatus
+	}
+	request := func(u user, assetID string) string {
+		t.Helper()
+		var out struct{ RequestScrubSheets string }
+		u.must(t, requestScrubSheets, map[string]any{"id": assetID}, &out)
+		return out.RequestScrubSheets
+	}
+	started := func(want ...string) {
+		t.Helper()
+		got := flowsServer.Started()
+		if len(got) != len(want) {
+			t.Fatalf("started %+v, want %v", got, want)
+		}
+		for i, s := range got {
+			if s.Job != "ScrubSheetsMediaBrain" || s.AssetID != want[i] || s.TriggeredBy != "mediabrain" {
+				t.Fatalf("started %+v, want %v", got, want)
+			}
+		}
+	}
+	expire := func(assetID string) {
+		t.Helper()
+		if _, err := pool.Exec(context.Background(), `UPDATE scrub_request SET requested_at = now() - interval '61 minutes' WHERE asset_id = $1`, assetID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Without a preview there is nothing to make sheets from, and flows is not asked.
+	if s := request(w.admin, w.c1.asset); s != "NO_PREVIEW" || status(w.admin, w.c1.asset) != "NO_PREVIEW" {
+		t.Fatalf("no preview = %s", s)
+	}
+	started()
+
+	// A viewer opening the page asks once; while that runs, asking again does nothing.
+	a := newPreviewAsset(t, w.admin, w.f, w.projectA)
+	viewer, stranger := signIn(t), signIn(t)
+	grant(t, w.admin, "PROJECT", w.projectA, "VIEW", to(viewer))
+	if s := status(viewer, a); s != "NONE" {
+		t.Fatalf("before = %s", s)
+	}
+	if s := request(viewer, a); s != "PENDING" || status(viewer, a) != "PENDING" {
+		t.Fatalf("request = %s", s)
+	}
+	started(a)
+	if s := request(w.admin, a); s != "PENDING" {
+		t.Fatalf("again = %s", s)
+	}
+	started()
+	var by string
+	if err := pool.QueryRow(context.Background(), `SELECT requested_by FROM scrub_request WHERE asset_id = $1`, a).Scan(&by); err != nil || by != viewer.id {
+		t.Fatalf("requested by %q %v", by, err)
+	}
+	stranger.fails(t, "NOT_FOUND", requestScrubSheets, map[string]any{"id": a})
+	w.admin.fails(t, "NOT_FOUND", requestScrubSheets, map[string]any{"id": "AS-00000000000000000000000000"})
+
+	// After an hour without sheets the run is taken to have failed, and it is asked for again.
+	expire(a)
+	if s := status(viewer, a); s != "NONE" {
+		t.Fatalf("expired = %s", s)
+	}
+	if s := request(viewer, a); s != "PENDING" {
+		t.Fatalf("after expiry = %s", s)
+	}
+	started(a)
+
+	// Flows refusing leaves nothing in progress, so the next visit asks again.
+	expire(a)
+	flowsServer.Fail(http.StatusInternalServerError)
+	s := request(viewer, a)
+	flowsServer.Fail(0)
+	if s != "UNAVAILABLE" || status(viewer, a) != "NONE" {
+		t.Fatalf("flows down = %s", s)
+	}
+	if s := request(viewer, a); s != "PENDING" {
+		t.Fatalf("flows back = %s", s)
+	}
+	started(a)
+
+	// Registering sheets ends the request.
+	var version string
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM asset_version WHERE asset_id = $1`, a).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	store := newScrubStorage(t, w.admin)
+	setSheets(t, w.admin, version, store.write(t, "req", scrub.Plan(8_000, 40, 24, 14)...))
+	if s := request(viewer, a); s != "READY" || status(viewer, a) != "READY" {
+		t.Fatalf("with sheets = %s", s)
+	}
+	started()
+	var left int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM scrub_request WHERE asset_id = $1`, a).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("requests left = %d %v", left, err)
+	}
+
+	// Without FLOWS_URL nothing is started.
+	b := newPreviewAsset(t, w.admin, w.f, w.projectA)
+	svc := scrub.NewService(sqlc.New(pool), db.PoolTx(pool))
+	if s, err := svc.Request(access.With(context.Background(), access.System()), b); err != nil || s != scrub.StatusUnavailable {
+		t.Fatalf("no flows = %s %v", s, err)
+	}
+	if _, err := svc.Request(context.Background(), b); err == nil {
+		t.Fatal("nobody requested sheets")
+	}
+	cfg := appConfig()
+	cfg.FlowsURL = "httpin:8083"
+	if _, err := app.New(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "FLOWS_URL") {
+		t.Fatalf("bad FLOWS_URL: %v", err)
 	}
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/bcc-media/mediabrain/internal/auth/authtest"
 	"github.com/bcc-media/mediabrain/internal/config"
 	"github.com/bcc-media/mediabrain/internal/db"
+	"github.com/bcc-media/mediabrain/internal/flows/flowstest"
 	"github.com/bcc-media/mediabrain/pkg/vidispine/vidispinetest"
 )
 
@@ -34,6 +35,8 @@ var (
 	issuer   *authtest.Issuer
 	pool     *pgxpool.Pool // direct database access for test setup and assertions
 	vsServer *vidispinetest.Server
+	// flowsServer stands in for flows' httpin; requestScrubSheets starts workflows there.
+	flowsServer *flowstest.Server
 )
 
 func TestMain(m *testing.M) { os.Exit(run(m)) }
@@ -44,6 +47,7 @@ func appConfig() config.Config {
 		AuthHeader: "Authorization", AuthGroupsClaim: "groups", AuthUserGroup: authtest.UserGroup, AuthServiceGroup: authtest.ServiceGroup, AuthTrustedProxies: "127.0.0.1", AuthClientHeader: "X-Forwarded-For",
 		AuthIssuer: issuer.URL, AuthAudience: authtest.Audience, AuthJWKSURL: issuer.JWKSURL,
 		VidispineURL: vsServer.URL, VidispineUsername: vidispinetest.Username, VidispinePassword: vidispinetest.Password,
+		FlowsURL: flowsServer.URL,
 	}
 }
 
@@ -70,6 +74,8 @@ func run(m *testing.M) int {
 	defer issuer.Close()
 	vsServer = vidispinetest.NewServer()
 	defer vsServer.Close()
+	flowsServer = flowstest.New()
+	defer flowsServer.Close()
 
 	a, err := app.New(ctx, appConfig())
 	if err != nil {

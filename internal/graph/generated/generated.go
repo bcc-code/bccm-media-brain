@@ -75,6 +75,7 @@ type ComplexityRoot struct {
 		Revision         func(childComplexity int) int
 		ScrubFrame       func(childComplexity int, atMs int64) int
 		ScrubSheets      func(childComplexity int) int
+		ScrubStatus      func(childComplexity int) int
 		Title            func(childComplexity int) int
 		Type             func(childComplexity int) int
 		TypeID           func(childComplexity int) int
@@ -207,6 +208,7 @@ type ComplexityRoot struct {
 		RefreshFromVidispine    func(childComplexity int, assetID string) int
 		RegisterFile            func(childComplexity int, input file.RegisterInput) int
 		RemoveFileCopy          func(childComplexity int, id string) int
+		RequestScrubSheets      func(childComplexity int, assetID string) int
 		RevokeAccess            func(childComplexity int, id string) int
 		SetFileCopyStatus       func(childComplexity int, id string, status sqlc.CopyStatus) int
 		SetScrubSheets          func(childComplexity int, versionID string, sheets []*scrub.SheetInput) int
@@ -421,6 +423,7 @@ type AssetResolver interface {
 	Versions(ctx context.Context, obj *sqlc.Asset, first *int, after *string) (*model.AssetVersionConnection, error)
 	Projects(ctx context.Context, obj *sqlc.Asset) ([]*sqlc.AssetProject, error)
 	ScrubSheets(ctx context.Context, obj *sqlc.Asset) ([]*scrub.Sheet, error)
+	ScrubStatus(ctx context.Context, obj *sqlc.Asset) (scrub.Status, error)
 	ScrubFrame(ctx context.Context, obj *sqlc.Asset, atMs int64) (*scrub.Frame, error)
 }
 type AssetProjectLinkResolver interface {
@@ -474,6 +477,7 @@ type MutationResolver interface {
 	CreateProject(ctx context.Context, input project.ProjectInput) (*sqlc.Project, error)
 	UpdateProject(ctx context.Context, id string, input project.ProjectInput, expectedRevision *int) (*sqlc.Project, error)
 	DeleteProject(ctx context.Context, id string) (bool, error)
+	RequestScrubSheets(ctx context.Context, assetID string) (scrub.Status, error)
 	SetScrubSheets(ctx context.Context, versionID string, sheets []*scrub.SheetInput) ([]*scrub.Sheet, error)
 	ImportSubtitles(ctx context.Context, input subtitle.ImportInput) (*sqlc.SubtitleTrack, error)
 	EditSubtitles(ctx context.Context, trackID string, cues []*subtitle.Cue) (*sqlc.SubtitleTrack, error)
@@ -639,6 +643,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Asset.ScrubSheets(childComplexity), true
+	case "Asset.scrubStatus":
+		if e.ComplexityRoot.Asset.ScrubStatus == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Asset.ScrubStatus(childComplexity), true
 	case "Asset.title":
 		if e.ComplexityRoot.Asset.Title == nil {
 			break
@@ -1362,6 +1372,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RemoveFileCopy(childComplexity, args["id"].(string)), true
+	case "Mutation.requestScrubSheets":
+		if e.ComplexityRoot.Mutation.RequestScrubSheets == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_requestScrubSheets_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RequestScrubSheets(childComplexity, args["assetId"].(string)), true
 	case "Mutation.revokeAccess":
 		if e.ComplexityRoot.Mutation.RevokeAccess == nil {
 			break
@@ -3213,14 +3234,30 @@ extend type AssetVersion {
   scrubSheets: [ScrubSheet!]!
 }
 
+"Where an asset's scrub sheets are."
+enum ScrubStatus {
+  READY
+  "Flows was asked less than an hour ago and has not registered them yet."
+  PENDING
+  "None, and none asked for: requestScrubSheets starts them."
+  NONE
+  "The asset has no preview to make them from."
+  NO_PREVIEW
+  "Only from requestScrubSheets: flows is not configured here, or did not take the request."
+  UNAVAILABLE
+}
+
 extend type Asset {
   "The sheets of the latest version that has any. Coarse first, then by time."
   scrubSheets: [ScrubSheet!]!
+  scrubStatus: ScrubStatus!
   "The finest tile that shows this time, from scrubSheets. Null where no sheet covers it."
   scrubFrame(atMs: Int64!): ScrubFrame
 }
 
 extend type Mutation {
+  "Anyone who may view the asset. Asks flows to make the asset's sheets when it has none and none were asked for within the hour; returns the status after asking."
+  requestScrubSheets(assetId: ID!): ScrubStatus!
   "Administrators only. Replaces the version's scrub sheets with these, read from mounted storage; an empty list removes them. At most 1000."
   setScrubSheets(versionId: ID!, sheets: [ScrubSheetInput!]!): [ScrubSheet!]!
 }
@@ -3409,6 +3446,8 @@ func (ec *executionContext) childFields_Asset(ctx context.Context, field graphql
 		return ec.fieldContext_Asset_projects(ctx, field)
 	case "scrubSheets":
 		return ec.fieldContext_Asset_scrubSheets(ctx, field)
+	case "scrubStatus":
+		return ec.fieldContext_Asset_scrubStatus(ctx, field)
 	case "scrubFrame":
 		return ec.fieldContext_Asset_scrubFrame(ctx, field)
 	}
@@ -4544,6 +4583,20 @@ func (ec *executionContext) field_Mutation_removeFileCopy_args(ctx context.Conte
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_requestScrubSheets_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "assetId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["assetId"] = arg0
 	return args, nil
 }
 
@@ -5813,6 +5866,29 @@ func (ec *executionContext) fieldContext_Asset_scrubSheets(_ context.Context, fi
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Asset_scrubStatus(ctx context.Context, field graphql.CollectedField, obj *sqlc.Asset) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Asset_scrubStatus(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Asset().ScrubStatus(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v scrub.Status) graphql.Marshaler {
+			return ec.marshalNScrubStatus2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Asset_scrubStatus(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Asset", field, true, true, "ScrubStatus")
 }
 
 func (ec *executionContext) _Asset_scrubFrame(ctx context.Context, field graphql.CollectedField, obj *sqlc.Asset) (ret graphql.Marshaler) {
@@ -8908,6 +8984,50 @@ func (ec *executionContext) fieldContext_Mutation_deleteProject(ctx context.Cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_deleteProject_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_requestScrubSheets(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_requestScrubSheets(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RequestScrubSheets(ctx, fc.Args["assetId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v scrub.Status) graphql.Marshaler {
+			return ec.marshalNScrubStatus2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_requestScrubSheets(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ScrubStatus does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_requestScrubSheets_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -15522,6 +15642,12 @@ func (ec *executionContext) _Asset(ctx context.Context, sel ast.SelectionSet, ob
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Asset_scrubSheets(ctx, field, obj)
 				})
+		case "scrubStatus":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Asset_scrubStatus(ctx, field, obj)
+				})
 		case "scrubFrame":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -16431,6 +16557,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "deleteProject":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_deleteProject(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "requestScrubSheets":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_requestScrubSheets(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -18984,6 +19117,38 @@ func (ec *executionContext) unmarshalNScrubSheetInput2ᚖgithubᚗcomᚋbccᚑme
 	res, err := ec.unmarshalInputScrubSheetInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
+
+func (ec *executionContext) unmarshalNScrubStatus2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐStatus(ctx context.Context, v any) (scrub.Status, error) {
+	tmp, err := graphql.UnmarshalString(v)
+	res := unmarshalNScrubStatus2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐStatus[tmp]
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNScrubStatus2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐStatus(ctx context.Context, sel ast.SelectionSet, v scrub.Status) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalString(marshalNScrubStatus2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐStatus[v])
+	if res == graphql.Null {
+		graphql.AddInvalidNullFromMarshaler(ctx, "ScrubStatus!")
+	}
+	return res
+}
+
+var (
+	unmarshalNScrubStatus2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐStatus = map[string]scrub.Status{
+		"READY":       scrub.StatusReady,
+		"PENDING":     scrub.StatusPending,
+		"NONE":        scrub.StatusNone,
+		"NO_PREVIEW":  scrub.StatusNoPreview,
+		"UNAVAILABLE": scrub.StatusUnavailable,
+	}
+	marshalNScrubStatus2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋscrubᚐStatus = map[scrub.Status]string{
+		scrub.StatusReady:       "READY",
+		scrub.StatusPending:     "PENDING",
+		scrub.StatusNone:        "NONE",
+		scrub.StatusNoPreview:   "NO_PREVIEW",
+		scrub.StatusUnavailable: "UNAVAILABLE",
+	}
+)
 
 func (ec *executionContext) unmarshalNServiceAccountInput2githubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋaccessᚐServiceAccountInput(ctx context.Context, v any) (access.ServiceAccountInput, error) {
 	res, err := ec.unmarshalInputServiceAccountInput(ctx, v)

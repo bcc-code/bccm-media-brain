@@ -1,0 +1,48 @@
+type: http_request
+model: http_request
+id: rq_ScrubReq01
+createdAt: 2026-12-04T14:00:00
+updatedAt: 2026-12-04T14:00:00
+workspaceId: wk_tPlK1TUEUQ
+folderId: fl_Xz143881TC
+authentication: {}
+authenticationType: null
+body:
+  query: |
+    mutation($id: ID!) {
+      requestScrubSheets(assetId: $id)
+    }
+  variables: |-
+    {
+      "id": "${[ asset_id ]}"
+    }
+bodyType: graphql
+description: 'What opening an asset page does: asks flows to make its scrub sheets when it has none and none were asked for within the hour.'
+headers:
+- enabled: true
+  name: Content-Type
+  value: application/json
+  id: ScrubReqHd1
+method: POST
+name: Request scrub sheets
+sortPriority: 2620.0
+url: ${[ base_url ]}/query
+urlParameters: []
+settingSendCookies:
+  enabled: false
+  value: true
+settingStoreCookies:
+  enabled: false
+  value: true
+settingValidateCertificates:
+  enabled: false
+  value: true
+settingFollowRedirects:
+  enabled: false
+  value: true
+settingRequestTimeout:
+  enabled: false
+  value: 0
+settingHttpVersion:
+  enabled: false
+  value: auto

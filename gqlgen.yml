@@ -136,6 +136,20 @@ models:
   ScrubSheetInput:
     model:
       - github.com/bcc-media/mediabrain/internal/scrub.SheetInput
+  ScrubStatus:
+    model:
+      - github.com/bcc-media/mediabrain/internal/scrub.Status
+    enum_values:
+      READY:
+        value: github.com/bcc-media/mediabrain/internal/scrub.StatusReady
+      PENDING:
+        value: github.com/bcc-media/mediabrain/internal/scrub.StatusPending
+      NONE:
+        value: github.com/bcc-media/mediabrain/internal/scrub.StatusNone
+      NO_PREVIEW:
+        value: github.com/bcc-media/mediabrain/internal/scrub.StatusNoPreview
+      UNAVAILABLE:
+        value: github.com/bcc-media/mediabrain/internal/scrub.StatusUnavailable
   AssetType:
     model:
       - github.com/bcc-media/mediabrain/internal/db/sqlc.AssetType

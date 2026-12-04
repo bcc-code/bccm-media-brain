@@ -67,6 +67,8 @@ func FrameAt(sheets []Sheet, t int64) (Frame, bool) {
 type Service struct {
 	q  sqlc.Querier
 	tx db.TxRunner
+	// Flows makes missing sheets; nil where FLOWS_URL is not set.
+	Flows Starter
 }
 
 func NewService(q sqlc.Querier, tx db.TxRunner) *Service { return &Service{q: q, tx: tx} }
@@ -118,6 +120,9 @@ func (s *Service) Set(ctx context.Context, versionID string, in []SheetInput) ([
 	out := make([]Sheet, len(sheets))
 	err = s.tx.InTx(ctx, func(q sqlc.Querier) error {
 		if err := q.DeleteScrubSheets(ctx, versionID); err != nil {
+			return err
+		}
+		if err := q.DeleteScrubRequest(ctx, v.AssetID); err != nil {
 			return err
 		}
 		files := file.NewService(q, db.SameTx(q))

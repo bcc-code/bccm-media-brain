@@ -1809,6 +1809,12 @@ type SavedSearch struct {
 	UpdatedAt time.Time       `json:"updated_at"`
 }
 
+type ScrubRequest struct {
+	AssetID     string    `json:"asset_id"`
+	RequestedBy *string   `json:"requested_by"`
+	RequestedAt time.Time `json:"requested_at"`
+}
+
 type ScrubSheet struct {
 	ID         string    `json:"id"`
 	VersionID  string    `json:"version_id"`

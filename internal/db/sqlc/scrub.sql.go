@@ -9,6 +9,26 @@ import (
 	"context"
 )
 
+const claimScrubRequest = `-- name: ClaimScrubRequest :one
+INSERT INTO scrub_request (asset_id, requested_by) VALUES ($1, $2)
+ON CONFLICT (asset_id) DO UPDATE SET requested_at = now(), requested_by = EXCLUDED.requested_by
+WHERE scrub_request.requested_at <= now() - interval '1 hour'
+RETURNING asset_id
+`
+
+type ClaimScrubRequestParams struct {
+	AssetID     string  `json:"asset_id"`
+	RequestedBy *string `json:"requested_by"`
+}
+
+// Records a request unless one is still in progress; no row means another is.
+func (q *Queries) ClaimScrubRequest(ctx context.Context, arg ClaimScrubRequestParams) (string, error) {
+	row := q.db.QueryRow(ctx, claimScrubRequest, arg.AssetID, arg.RequestedBy)
+	var asset_id string
+	err := row.Scan(&asset_id)
+	return asset_id, err
+}
+
 const createScrubSheet = `-- name: CreateScrubSheet :one
 INSERT INTO scrub_sheet (version_id, file_id, start_ms, interval_ms, frames, columns, rows, tile_width, tile_height)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, version_id, file_id, start_ms, interval_ms, frames, columns, rows, tile_width, tile_height, created_at
@@ -53,6 +73,15 @@ func (q *Queries) CreateScrubSheet(ctx context.Context, arg CreateScrubSheetPara
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const deleteScrubRequest = `-- name: DeleteScrubRequest :exec
+DELETE FROM scrub_request WHERE asset_id = $1
+`
+
+func (q *Queries) DeleteScrubRequest(ctx context.Context, assetID string) error {
+	_, err := q.db.Exec(ctx, deleteScrubRequest, assetID)
+	return err
 }
 
 const deleteScrubSheets = `-- name: DeleteScrubSheets :exec
@@ -180,6 +209,48 @@ func (q *Queries) ListScrubSheetsOfVersions(ctx context.Context, versionIds []st
 			&i.ScrubSheet.TileHeight,
 			&i.ScrubSheet.CreatedAt,
 			&i.AssetID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const scrubStatuses = `-- name: ScrubStatuses :many
+SELECT a.id,
+    EXISTS (SELECT 1 FROM scrub_sheet s JOIN asset_version v ON v.id = s.version_id WHERE v.asset_id = a.id) AS ready,
+    EXISTS (SELECT 1 FROM scrub_request r WHERE r.asset_id = a.id AND r.requested_at > now() - interval '1 hour') AS pending,
+    EXISTS (SELECT 1 FROM rendition re JOIN asset_version v ON v.id = re.version_id
+            WHERE v.asset_id = a.id AND re.kind = 'encode' AND re.purpose = 'preview') AS has_preview
+FROM asset a WHERE a.id = ANY($1::text[])
+`
+
+type ScrubStatusesRow struct {
+	ID         string `json:"id"`
+	Ready      bool   `json:"ready"`
+	Pending    bool   `json:"pending"`
+	HasPreview bool   `json:"has_preview"`
+}
+
+// What each asset has: sheets, a request still in progress (an hour), a preview to make them from.
+func (q *Queries) ScrubStatuses(ctx context.Context, assetIds []string) ([]ScrubStatusesRow, error) {
+	rows, err := q.db.Query(ctx, scrubStatuses, assetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScrubStatusesRow
+	for rows.Next() {
+		var i ScrubStatusesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ready,
+			&i.Pending,
+			&i.HasPreview,
 		); err != nil {
 			return nil, err
 		}

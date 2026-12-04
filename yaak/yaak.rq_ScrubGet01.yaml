@@ -11,7 +11,8 @@ body:
   query: |
     query($id: ID!, $t: Int64!) {
       asset(id: $id) {
-        scrubSheets { id url startMs intervalMs frames columns rows tileWidth tileHeight }
+        scrubStatus
+    scrubSheets { id url startMs intervalMs frames columns rows tileWidth tileHeight }
         scrubFrame(atMs: $t) { index x y timeMs sheet { id url } }
       }
     }

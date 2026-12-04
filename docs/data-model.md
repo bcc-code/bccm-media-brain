@@ -115,6 +115,8 @@ showing the frame of a search hit. Flows makes them; Media Brain registers and s
   when the sheets are registered (`internal/scrub`, format in `ReadLayout`), never sent separately.
 - A version's sheets are replaced as a set (`setScrubSheets`), so a sheet never changes: new sheets
   get new ids, and the files of the old ones stay registered.
+- `scrub_request`: one row per asset whose sheets flows was asked for, with who asked and when.
+  It counts as in progress for an hour; registering sheets deletes it.
 
 ## Reference data
 

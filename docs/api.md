@@ -22,6 +22,13 @@ interval. `Asset.scrubSheets` gives the sheets of the latest version that has an
 `AssetVersion.scrubSheets` those of one version, and `Asset.scrubFrame(atMs)` the finest tile that
 shows a time, for search hits.
 
+Missing sheets are made on demand: `requestScrubSheets(assetId)` (anyone who may view the asset;
+the asset page calls it when it opens one without sheets) starts flows' `ScrubSheetsMediaBrain`
+through httpin (`FLOWS_URL`) and answers `PENDING`. A request counts as in progress for an hour, so
+asking again starts nothing; after that, sheets that never came are asked for again.
+`Asset.scrubStatus` is `READY`, `PENDING`, `NONE` or `NO_PREVIEW`; the mutation can also answer
+`UNAVAILABLE` (no `FLOWS_URL`, or flows did not take the request, which is then forgotten).
+
 Conventions:
 
 - **Paged lists are connections.** A list that can grow without bound returns

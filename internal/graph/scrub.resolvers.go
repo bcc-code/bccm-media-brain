@@ -17,6 +17,11 @@ func (r *assetResolver) ScrubSheets(ctx context.Context, obj *sqlc.Asset) ([]*sc
 	return many(r.load(ctx).assetScrub.Load(ctx, obj.ID))
 }
 
+// ScrubStatus is the resolver for the scrubStatus field.
+func (r *assetResolver) ScrubStatus(ctx context.Context, obj *sqlc.Asset) (scrub.Status, error) {
+	return plain(r.load(ctx).scrubStatus.Load(ctx, obj.ID))
+}
+
 // ScrubFrame is the resolver for the scrubFrame field.
 func (r *assetResolver) ScrubFrame(ctx context.Context, obj *sqlc.Asset, atMs int64) (*scrub.Frame, error) {
 	sheets, err := r.load(ctx).assetScrub.Load(ctx, obj.ID)
@@ -32,6 +37,11 @@ func (r *assetResolver) ScrubFrame(ctx context.Context, obj *sqlc.Asset, atMs in
 // ScrubSheets is the resolver for the scrubSheets field.
 func (r *assetVersionResolver) ScrubSheets(ctx context.Context, obj *sqlc.AssetVersion) ([]*scrub.Sheet, error) {
 	return many(r.load(ctx).versionScrub.Load(ctx, obj.ID))
+}
+
+// RequestScrubSheets is the resolver for the requestScrubSheets field.
+func (r *mutationResolver) RequestScrubSheets(ctx context.Context, assetID string) (scrub.Status, error) {
+	return plain(r.ScrubSvc.Request(ctx, assetID))
 }
 
 // SetScrubSheets is the resolver for the setScrubSheets field.

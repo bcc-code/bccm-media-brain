@@ -42,6 +42,10 @@ type Config struct {
 	VidispineURL      string // VIDISPINE_URL: root of the Vidispine API, e.g. https://vidispine.example.com/API
 	VidispineUsername string // VIDISPINE_USERNAME
 	VidispinePassword string // VIDISPINE_PASSWORD
+
+	// FlowsURL is flows' httpin, which starts workflows (scrub sheets). Optional: without it,
+	// nothing is started. httpin has no sign-in, so it must only be reachable inside the network.
+	FlowsURL string // FLOWS_URL: e.g. http://httpin:8083
 }
 
 // ErrVidispineIncomplete is returned when VIDISPINE_URL is set without credentials.
@@ -161,6 +165,7 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		"AUTH_JWKS_URL": &cfg.AuthJWKSURL, "AUTH_HS256_SECRET": &cfg.AuthHS256Secret, "AUTH_GROUPS_CLAIM": &cfg.AuthGroupsClaim,
 		"AUTH_USER_GROUP": &cfg.AuthUserGroup, "AUTH_SERVICE_GROUP": &cfg.AuthServiceGroup,
 		"VIDISPINE_URL": &cfg.VidispineURL, "VIDISPINE_USERNAME": &cfg.VidispineUsername, "VIDISPINE_PASSWORD": &cfg.VidispinePassword,
+		"FLOWS_URL": &cfg.FlowsURL,
 	} {
 		if v, ok := lookup(key); ok && v != "" {
 			*dst = v

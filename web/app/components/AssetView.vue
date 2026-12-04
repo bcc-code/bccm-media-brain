@@ -31,8 +31,17 @@ const details = computed(() => {
     { label: 'Legacy ids', value: a.legacyIds.join(', '), mono: true },
     { label: 'Created', value: when(a.createdAt), mono: true },
     { label: 'Updated', value: when(a.updatedAt), mono: true },
+    { label: 'Scrub sheets', value: scrubLabel[a.scrubStatus] },
   ]
 })
+
+const scrubLabel: Record<string, string> = {
+  READY: 'Ready',
+  PENDING: 'Being made',
+  NONE: 'None',
+  NO_PREVIEW: 'None: no preview to make them from',
+  UNAVAILABLE: 'Cannot be made here',
+}
 
 /** Top-level metadata keys; an object or a list is shown as JSON. */
 const metadata = computed(() =>

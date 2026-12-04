@@ -43,6 +43,7 @@ type loaders struct {
 	groups         *loader.Loader[string, []sqlc.UserGroup]
 	versionScrub   *loader.Loader[string, []scrub.Sheet]
 	assetScrub     *loader.Loader[string, []scrub.Sheet]
+	scrubStatus    *loader.Loader[string, scrub.Status]
 
 	// Loaders for fields with arguments, one per distinct argument value.
 	mu              sync.Mutex
@@ -78,6 +79,7 @@ func newLoaders(r *Resolver) *loaders {
 		groups:         loader.New(r.AccessSvc.GroupsFor),
 		versionScrub:   loader.New(r.ScrubSvc.OfVersions),
 		assetScrub:     loader.New(r.ScrubSvc.OfAssets),
+		scrubStatus:    loader.New(r.ScrubSvc.Statuses),
 
 		r:               r,
 		subs:            r.SubtitlesSvc,

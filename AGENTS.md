@@ -189,7 +189,8 @@ need no updates. The one exception: reference tables that a migration seeds (`as
   `.env.example`, and in this file. Current settings: `DATABASE_URL`, `HTTP_ADDR`, `AUTO_MIGRATE`,
   `GRAPHQL_PLAYGROUND`, `DEBUG`, `DEBUG_USER`, `DEBUG_ALLOW_REMOTE`, `LOG_FORMAT`, `LOG_LEVEL`, and for sign-in `AUTH_ISSUER`,
   `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `AUTH_HS256_SECRET`, `AUTH_TRUSTED_PROXIES`, `AUTH_USER_GROUP`, `AUTH_SERVICE_GROUP`, `AUTH_HEADER`, `AUTH_CLIENT_HEADER`, `AUTH_GROUPS_CLAIM`, and for
-  the Vidispine import `VIDISPINE_URL`, `VIDISPINE_USERNAME`, `VIDISPINE_PASSWORD` (optional, all or none).
+  the Vidispine import `VIDISPINE_URL`, `VIDISPINE_USERNAME`, `VIDISPINE_PASSWORD` (optional, all or none), and
+  `FLOWS_URL` (flows' httpin, optional: starts scrub sheet generation).
 - **Security is not optional.** Every query and mutation is authenticated and checks permissions
   in its domain service. Reading something without access must look exactly like "not found".
   Unexpected errors reach the client only as a generic `INTERNAL` error. The server must refuse to

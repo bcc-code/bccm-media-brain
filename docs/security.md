@@ -274,6 +274,9 @@ to every caller. Dev-data scenarios and the CLI run as an explicit system princi
   location on another host, is skipped, and only regular files are served. `Cache-Control:
   private` keeps shared caches from holding a preview. It has no deadline (a video streams as long
   as it is watched).
+- `requestScrubSheets` needs only VIEW: opening an asset's page asks for its sheets. It can start at
+  most one flows run per asset an hour, and flows makes them as its own service account. httpin
+  (`FLOWS_URL`) has no sign-in of its own, so it must be reachable only inside the network.
 - `/media/scrub/{id}` follows the same rules (VIEW on the sheet's asset, 404 otherwise, only
   below the location's path). `setScrubSheets` reads files only below a location's `file://` path,
   at most 32 MB each, and keeps only a JPEG with a valid scrub comment, so it cannot be used to

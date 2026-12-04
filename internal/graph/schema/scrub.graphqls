@@ -44,14 +44,30 @@ extend type AssetVersion {
   scrubSheets: [ScrubSheet!]!
 }
 
+"Where an asset's scrub sheets are."
+enum ScrubStatus {
+  READY
+  "Flows was asked less than an hour ago and has not registered them yet."
+  PENDING
+  "None, and none asked for: requestScrubSheets starts them."
+  NONE
+  "The asset has no preview to make them from."
+  NO_PREVIEW
+  "Only from requestScrubSheets: flows is not configured here, or did not take the request."
+  UNAVAILABLE
+}
+
 extend type Asset {
   "The sheets of the latest version that has any. Coarse first, then by time."
   scrubSheets: [ScrubSheet!]!
+  scrubStatus: ScrubStatus!
   "The finest tile that shows this time, from scrubSheets. Null where no sheet covers it."
   scrubFrame(atMs: Int64!): ScrubFrame
 }
 
 extend type Mutation {
+  "Anyone who may view the asset. Asks flows to make the asset's sheets when it has none and none were asked for within the hour; returns the status after asking."
+  requestScrubSheets(assetId: ID!): ScrubStatus!
   "Administrators only. Replaces the version's scrub sheets with these, read from mounted storage; an empty list removes them. At most 1000."
   setScrubSheets(versionId: ID!, sheets: [ScrubSheetInput!]!): [ScrubSheet!]!
 }

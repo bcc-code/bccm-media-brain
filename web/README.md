@@ -16,7 +16,9 @@ at once, from any track and revision, in different colours; words that differ fr
 can be highlighted, to compare speech recognition models. Each layer keeps its box, so lines do
 not move when one changes. Beside it the asset's details, projects,
 versions and metadata. For anyone who may view the asset. The preview plays from
-`/media/renditions/{id}`, which the dev server forwards to the API like `/query`.
+`/media/renditions/{id}`, which the dev server forwards to the API like `/query`. Opening an
+asset without scrub sheets asks for them (`requestScrubSheets`); flows makes them in the
+background, and the details say where they are. The sheets are not shown yet.
 
 **Users** (`/users`): people (not service accounts), searched by name or email, with their groups;
 make an administrator or not, switch off and on. Not your own account. Administrators only.

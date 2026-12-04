@@ -79,7 +79,8 @@ var registry = []Scenario{
 	},
 	{
 		Name: "scrub-sheets",
-		Description: "One asset with scrub sheets as flows makes them: a coarse sheet and, past 100 s, one frame a second. " +
+		Description: "One asset with scrub sheets as flows makes them: a coarse sheet and, past 100 s, one frame a second, " +
+			"and one whose sheets flows was asked for and is still making. " +
 			"The JPEGs are drawn (a colour per time, a bar for the place on the sheet) and written under the system's " +
 			"temporary directory, on a storage location named devdata-scrub.",
 		Params: []Param{
@@ -476,7 +477,15 @@ func runScrubSheets(ctx context.Context, env Env, v Values) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("asset %s has %d scrub sheets in %s", a.ID, len(sheets), dir), nil
+	// A second asset whose sheets flows was asked for and has not delivered yet.
+	pending, _, err := s.filmedAsset(ctx, f, pj.ID, f.Asset(2))
+	if err != nil {
+		return "", err
+	}
+	if _, err := env.Q.ClaimScrubRequest(ctx, sqlc.ClaimScrubRequestParams{AssetID: pending.ID}); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("asset %s has %d scrub sheets in %s; %s has them being made", a.ID, len(sheets), dir, pending.ID), nil
 }
 
 func edgeCaseTitles() []string {

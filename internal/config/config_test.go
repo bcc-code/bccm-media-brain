@@ -215,8 +215,8 @@ func TestVidispineSettings(t *testing.T) {
 	if err != nil || cfg.VidispineURL != "" {
 		t.Fatalf("unset: %+v, %v", cfg, err)
 	}
-	cfg, err = LoadFrom(with(map[string]string{"VIDISPINE_URL": "https://c.example/API", "VIDISPINE_USERNAME": "u", "VIDISPINE_PASSWORD": "p"}))
-	if err != nil || cfg.VidispineURL != "https://c.example/API" || cfg.VidispineUsername != "u" || cfg.VidispinePassword != "p" {
+	cfg, err = LoadFrom(with(map[string]string{"VIDISPINE_URL": "https://c.example/API", "VIDISPINE_USERNAME": "u", "VIDISPINE_PASSWORD": "p", "FLOWS_URL": "http://httpin:8083"}))
+	if err != nil || cfg.VidispineURL != "https://c.example/API" || cfg.VidispineUsername != "u" || cfg.VidispinePassword != "p" || cfg.FlowsURL != "http://httpin:8083" {
 		t.Fatalf("set: %+v, %v", cfg, err)
 	}
 	for _, partial := range []map[string]string{

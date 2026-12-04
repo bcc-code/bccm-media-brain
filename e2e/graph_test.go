@@ -24,6 +24,7 @@ import (
 	"github.com/bcc-media/mediabrain/internal/db"
 	"github.com/bcc-media/mediabrain/internal/db/sqlc"
 	"github.com/bcc-media/mediabrain/internal/file"
+	"github.com/bcc-media/mediabrain/internal/flows"
 	"github.com/bcc-media/mediabrain/internal/graph"
 	"github.com/bcc-media/mediabrain/internal/project"
 	"github.com/bcc-media/mediabrain/internal/scrub"
@@ -94,9 +95,11 @@ func (x probedTx) InTx(ctx context.Context, fn func(q sqlc.Querier) error) error
 func probedServices(p *probe) *graph.Resolver {
 	q, tx := sqlc.New(probedDB{pool, p}), probedTx{p}
 	src, _ := vidispine.New(vsServer.Config())
+	scrubSvc := scrub.NewService(q, tx)
+	scrubSvc.Flows, _ = flows.New(flowsServer.URL)
 	return &graph.Resolver{
 		VidispineSvc: vidispineimport.NewService(q, tx, src),
-		ScrubSvc:     scrub.NewService(q, tx),
+		ScrubSvc:     scrubSvc,
 		AccessSvc:    access.NewService(q, tx), ProjectsSvc: project.NewService(q, tx), FilesSvc: file.NewService(q, tx),
 		AssetsSvc: asset.NewService(q, tx), SubtitlesSvc: subtitle.NewService(q, tx),
 	}
@@ -123,7 +126,7 @@ func exec(t *testing.T, as access.Principal, failAt int64, query string, vars ma
 // deepQuery touches every nested field. Its lists are short to keep its cost well under
 // graph.ComplexityLimit: what costs most is 15 assets x 10 assumed renditions x 2 exports at 500.
 const deepQuery = `query($t: String) { assets(filter: {title: $t}, first: 15) { pageInfo { hasNextPage endCursor } nodes {
-	id myLevel type { name } scrubSheets { url } scrubFrame(atMs: 1000) { x sheet { id } }
+	id myLevel type { name } scrubStatus scrubSheets { url } scrubFrame(atMs: 1000) { x sheet { id } }
 	projects { role project { id program { code projects(first: 5) { nodes { id } } all: projects { nodes { id } pageInfo { hasNextPage } } } } }
 	later: versions(first: 2, after: "MQ") { nodes { number } }
 	versions(first: 1) { pageInfo { endCursor } nodes { number scrubSheets { id } renditions { kind
@@ -185,7 +188,8 @@ func TestNestedQueriesAreBatched(t *testing.T) {
 		if after != before[name] {
 			t.Errorf("%s: %d statements for 3 assets but %d for 15", name, before[name], after)
 		}
-		if after > 25 {
+		// One statement per batched field in deepQuery, whatever the number of assets.
+		if after > 28 {
 			t.Errorf("%s: %d statements for one query", name, after)
 		}
 	}
@@ -237,6 +241,9 @@ func TestDatabaseFailuresAreContained(t *testing.T) {
 	spare := newFile(t, w.admin, w.f, "")
 
 	asOwner := []operation{
+		{"request scrub sheets", requestScrubSheets, func() map[string]any {
+			return map[string]any{"id": newPreviewAsset(t, w.admin, w.f, w.projectA)}
+		}},
 		{"deep query", deepQuery, fixed(map[string]any{"t": w.marker})},
 		{"me", `{ me { id } hasAccess }`, fixed(nil)},
 		{"lists", `query($p: ID) { programs { nodes { id } } projects(programId: $p, status: PLANNED) { nodes { id } } assetTypes { id } languages { code } }`, fixed(map[string]any{"p": w.prog.ID})},
