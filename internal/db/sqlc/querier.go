@@ -70,6 +70,8 @@ type Querier interface {
 	GetUser(ctx context.Context, id string) (AppUser, error)
 	GetUserByEmail(ctx context.Context, email string) (AppUser, error)
 	GetUserByExternalID(ctx context.Context, externalID string) (AppUser, error)
+	// Whether any of the principals holds a grant that has not expired, on anything.
+	HasGrants(ctx context.Context, principals []string) (bool, error)
 	// One row per level, with the latest time a grant of that level ends (NULL: never). Readers
 	// take the highest level that has not ended, so when a higher grant expires a lower one that
 	// is still valid counts again without a refresh.

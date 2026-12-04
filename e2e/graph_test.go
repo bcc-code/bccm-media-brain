@@ -236,7 +236,7 @@ func TestDatabaseFailuresAreContained(t *testing.T) {
 
 	asOwner := []operation{
 		{"deep query", deepQuery, fixed(map[string]any{"t": w.marker})},
-		{"me", `{ me { id } }`, fixed(nil)},
+		{"me", `{ me { id } hasAccess }`, fixed(nil)},
 		{"lists", `query($p: ID) { programs { nodes { id } } projects(programId: $p, status: PLANNED) { nodes { id } } assetTypes { id } languages { code } }`, fixed(map[string]any{"p": w.prog.ID})},
 		{"program", `query($id: ID!) { program(id: $id) { id projects { nodes { id } } } }`, id(w.prog.ID)},
 		{"project", `query($id: ID!) { project(id: $id) { id program { id } } }`, id(w.projectA)},

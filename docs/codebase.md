@@ -196,6 +196,8 @@ requests an administrator's.
   the result into hunks, and marks the changed words of a hunk (`wordDiff`).
   It is a table of the changed middle, so its memory is bounded by `MAX_CELLS`.
 - `make web-check` is separate from `make check`, which does not need Node.
+- `components/AccessGate.vue` (in `app.vue`) asks `hasAccess` once and shows a page instead of
+  the app to someone who has none, or whose account sign-in refuses.
 - `NuxtLink` works in tests through a stub (`test/setup.ts`). A page with a route parameter is
   a thin file that passes the parameter to a component (`pages/assets/[id].vue` →
   `components/AssetView.vue`); the component is what is tested.

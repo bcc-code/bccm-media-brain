@@ -3,7 +3,7 @@ model: environment
 id: ev_xulJu9oZuI
 workspaceId: wk_tPlK1TUEUQ
 createdAt: 2026-11-10T23:30:00
-updatedAt: 2026-11-20T13:24:22.339163
+updatedAt: 2026-11-23T08:47:38.106496
 name: Global Variables
 public: true
 base: true
@@ -44,7 +44,7 @@ variables:
   id: dL5sLb1Nub
 - enabled: true
   name: asset_id
-  value: VX-520197
+  value: AS-01M83SA2WV4CRVCRGRJMF5TXMJ
   id: 4CmWpWODy3
 - enabled: true
   name: version_id

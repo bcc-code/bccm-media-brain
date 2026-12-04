@@ -4,6 +4,9 @@ The MediaBrain web UI: [Nuxt](https://nuxt.com) without server rendering,
 [Tailwind CSS](https://tailwindcss.com) and [Ark UI](https://ark-ui.com). It talks only to the
 API's GraphQL endpoint, `/query`, on its own origin.
 
+Someone who signed in but has been given nothing sees a page saying so (and to ask an
+administrator) instead of the app; so does an account sign-in refuses.
+
 Pages so far: **Assets** (`/assets`, the start page): the assets the caller may see, newest
 first, 50 at a time with "Load more". For anyone. Administrators also get an "Import from
 Vidispine" panel: a `VX-…` id is imported, or re-imported when it was imported before.

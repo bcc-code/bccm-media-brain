@@ -59,6 +59,14 @@ ORDER BY g.name, g.id;
 -- name: ListUserGroupIDs :many
 SELECT group_id FROM user_group_member WHERE user_id = $1 ORDER BY group_id;
 
+-- name: HasGrants :one
+-- Whether any of the principals holds a grant that has not expired, on anything.
+SELECT EXISTS (
+    SELECT 1 FROM permission_grant
+    WHERE (user_id = ANY(@principals::text[]) OR group_id = ANY(@principals::text[]))
+      AND (expires_at IS NULL OR expires_at > now())
+);
+
 -- name: ScopeLevel :one
 SELECT level FROM permission_grant
 WHERE scope = $1 AND scope_id = $2

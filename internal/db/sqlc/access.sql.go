@@ -453,6 +453,22 @@ func (q *Queries) GetUserByExternalID(ctx context.Context, externalID string) (A
 	return i, err
 }
 
+const hasGrants = `-- name: HasGrants :one
+SELECT EXISTS (
+    SELECT 1 FROM permission_grant
+    WHERE (user_id = ANY($1::text[]) OR group_id = ANY($1::text[]))
+      AND (expires_at IS NULL OR expires_at > now())
+)
+`
+
+// Whether any of the principals holds a grant that has not expired, on anything.
+func (q *Queries) HasGrants(ctx context.Context, principals []string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasGrants, principals)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertAssetAccess = `-- name: InsertAssetAccess :exec
 INSERT INTO asset_access (principal_id, asset_id, level, expires_at)
 SELECT s.principal_id, s.asset_id, s.level,

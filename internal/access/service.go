@@ -204,6 +204,16 @@ func (s *Service) Me(ctx context.Context) (sqlc.AppUser, error) {
 	return u, domain.FromPG(err)
 }
 
+// HasAccess says whether the caller may see anything at all: a system administrator, or a
+// principal with a grant that has not expired, directly or through a group.
+func (s *Service) HasAccess(ctx context.Context) (bool, error) {
+	p, err := From(ctx)
+	if err != nil || p.Admin {
+		return p.Admin, err
+	}
+	return s.q.HasGrants(ctx, p.IDs())
+}
+
 type UserFilter struct {
 	Kind *sqlc.UserKind
 	// Search is part of the name or email, in any case.

@@ -2,6 +2,15 @@
 
 Newest first. Each entry: what changed, why, and what was left out on purpose.
 
+## 2026-11-27 — A page for people without access
+
+- `Query.hasAccess`: whether the caller may see anything (administrator, or a grant that has not
+  expired, directly or through a group). Why: someone who signed in but was given nothing saw
+  empty lists and "forbidden" errors, as if MediaBrain were broken.
+- Web UI: `AccessGate` checks it once on load. Without access it says who you are signed in as
+  and to ask an administrator; an account refused at sign-in (not in the user group, switched
+  off) gets its own page. Any other failure lets the page show its error as before.
+
 ## 2026-11-27 — Transcript cues without duration; storage mount for previews
 
 - A Mediabanken transcript with one cue that does not end after it starts was left out whole.

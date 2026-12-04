@@ -1,0 +1,42 @@
+type: http_request
+model: http_request
+id: rq_HasAccess1
+createdAt: 2026-11-27T16:00:00
+updatedAt: 2026-11-27T16:00:00
+workspaceId: wk_tPlK1TUEUQ
+folderId: fl_olovTz0eCf
+authentication: {}
+authenticationType: null
+body:
+  query: |
+    { hasAccess }
+bodyType: graphql
+description: 'Whether the caller may see anything: an administrator, or granted something directly or through a group.'
+headers:
+- enabled: true
+  name: Content-Type
+  value: application/json
+  id: HasAccHdr1
+method: POST
+name: Has access
+sortPriority: 1500.0
+url: ${[ base_url ]}/query
+urlParameters: []
+settingSendCookies:
+  enabled: false
+  value: true
+settingStoreCookies:
+  enabled: false
+  value: true
+settingValidateCertificates:
+  enabled: false
+  value: true
+settingFollowRedirects:
+  enabled: false
+  value: true
+settingRequestTimeout:
+  enabled: false
+  value: 0
+settingHttpVersion:
+  enabled: false
+  value: auto

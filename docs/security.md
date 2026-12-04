@@ -214,6 +214,9 @@ who manage programs (create/delete), storage locations and files, and who import
 ## Permissions
 
 Access is given by **grants**: a user or group gets a level on a program, a project or an asset.
+Someone who signs in starts with none. `hasAccess` tells them apart from someone with nothing to
+see yet: true for an administrator or anyone with a grant that has not expired, directly or
+through a group. The web UI shows such a person a page saying so instead of empty lists.
 
 | Level | Allows (each level includes the ones above it) |
 |---|---|

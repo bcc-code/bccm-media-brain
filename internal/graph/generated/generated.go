@@ -268,6 +268,7 @@ type ComplexityRoot struct {
 		FileByHash       func(childComplexity int, hash file.HashInput) int
 		Files            func(childComplexity int, first *int, after *string) int
 		Grants           func(childComplexity int, scope sqlc.GrantScope, scopeID string) int
+		HasAccess        func(childComplexity int) int
 		Languages        func(childComplexity int, activeOnly bool) int
 		Me               func(childComplexity int) int
 		Ping             func(childComplexity int) int
@@ -457,6 +458,7 @@ type ProjectResolver interface {
 type QueryResolver interface {
 	Ping(ctx context.Context) (string, error)
 	Me(ctx context.Context) (*sqlc.AppUser, error)
+	HasAccess(ctx context.Context) (bool, error)
 	ServiceAccounts(ctx context.Context) ([]*sqlc.AppUser, error)
 	Users(ctx context.Context, filter *access.UserFilter, first *int, after *string) (*model.UserConnection, error)
 	UserGroups(ctx context.Context) ([]*sqlc.UserGroup, error)
@@ -1693,6 +1695,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Grants(childComplexity, args["scope"].(sqlc.GrantScope), args["scopeId"].(string)), true
+	case "Query.hasAccess":
+		if e.ComplexityRoot.Query.HasAccess == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.HasAccess(childComplexity), true
 
 	case "Query.languages":
 		if e.ComplexityRoot.Query.Languages == nil {
@@ -2440,6 +2448,8 @@ input ServiceAccountInput {
 
 extend type Query {
   me: User!
+  "Whether the caller may see anything: an administrator, or granted access to something, directly or through a group."
+  hasAccess: Boolean!
   "Administrators only, not service accounts."
   serviceAccounts: [User!]!
   "Administrators only."
@@ -9441,6 +9451,29 @@ func (ec *executionContext) fieldContext_Query_me(_ context.Context, field graph
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_hasAccess(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hasAccess(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().HasAccess(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hasAccess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Query", field, true, true, "Boolean")
+}
+
 func (ec *executionContext) _Query_serviceAccounts(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15825,6 +15858,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_me(ctx, field)
+				})
+		case "hasAccess":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_hasAccess(ctx, field)
 				})
 		case "serviceAccounts":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

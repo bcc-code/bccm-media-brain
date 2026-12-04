@@ -665,3 +665,53 @@ func TestGrantValidationAndExpiry(t *testing.T) {
 		t.Fatalf("second sweep removed %d: %v", n, err)
 	}
 }
+
+// hasAccess tells someone who can see nothing apart from someone who has nothing to see yet.
+func TestHasAccess(t *testing.T) {
+	w := newWorld(t, 29)
+	has := func(u user) bool {
+		t.Helper()
+		var out struct{ HasAccess bool }
+		u.must(t, `{ hasAccess }`, nil, &out)
+		return out.HasAccess
+	}
+
+	nobody := signIn(t)
+	if has(nobody) {
+		t.Fatal("a new user has access")
+	}
+	if !has(w.admin) {
+		t.Fatal("an administrator has no access")
+	}
+
+	direct := signIn(t)
+	id := grant(t, w.admin, "ASSET", w.c1.asset, "VIEW", to(direct))
+	if !has(direct) {
+		t.Fatal("a granted user has no access")
+	}
+	w.admin.must(t, `mutation($id: ID!) { revokeAccess(id: $id) }`, map[string]any{"id": id}, nil)
+	if has(direct) {
+		t.Fatal("access stays after the revoke")
+	}
+
+	group := "crew-" + unique()
+	member := signIn(t, group)
+	var groupID string
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM user_group WHERE external_id = $1`, group).Scan(&groupID); err != nil {
+		t.Fatal(err)
+	}
+	grant(t, w.admin, "PROGRAM", w.prog.ID, "VIEW", map[string]any{"groupId": groupID})
+	if !has(member) {
+		t.Fatal("a group member has no access")
+	}
+
+	// An expired grant is no access, before the sweep removes it.
+	expired := signIn(t)
+	grant(t, w.admin, "PROJECT", w.projectA, "VIEW", to(expired))
+	if _, err := pool.Exec(context.Background(), `UPDATE permission_grant SET expires_at = now() - interval '1 minute' WHERE user_id = $1`, expired.id); err != nil {
+		t.Fatal(err)
+	}
+	if has(expired) {
+		t.Fatal("an expired grant gives access")
+	}
+}

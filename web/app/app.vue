@@ -1,3 +1,7 @@
+<script setup lang="ts">
+import AccessGate from './components/AccessGate.vue'
+</script>
+
 <template>
   <div class="min-h-screen">
     <header class="flex h-14 items-center gap-6 border-b border-border bg-card px-6">
@@ -33,6 +37,8 @@
         </NuxtLink>
       </nav>
     </header>
-    <NuxtPage />
+    <AccessGate>
+      <NuxtPage />
+    </AccessGate>
   </div>
 </template>

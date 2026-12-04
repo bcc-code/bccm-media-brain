@@ -82,6 +82,8 @@ input ServiceAccountInput {
 
 extend type Query {
   me: User!
+  "Whether the caller may see anything: an administrator, or granted access to something, directly or through a group."
+  hasAccess: Boolean!
   "Administrators only, not service accounts."
   serviceAccounts: [User!]!
   "Administrators only."

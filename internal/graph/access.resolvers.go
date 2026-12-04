@@ -49,6 +49,11 @@ func (r *queryResolver) Me(ctx context.Context) (*sqlc.AppUser, error) {
 	return one(r.AccessSvc.Me(ctx))
 }
 
+// HasAccess is the resolver for the hasAccess field.
+func (r *queryResolver) HasAccess(ctx context.Context) (bool, error) {
+	return plain(r.AccessSvc.HasAccess(ctx))
+}
+
 // ServiceAccounts is the resolver for the serviceAccounts field.
 func (r *queryResolver) ServiceAccounts(ctx context.Context) ([]*sqlc.AppUser, error) {
 	return many(r.AccessSvc.ServiceAccounts(ctx))
