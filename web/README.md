@@ -18,7 +18,11 @@ not move when one changes. Beside it the asset's details, projects,
 versions and metadata. For anyone who may view the asset. The preview plays from
 `/media/renditions/{id}`, which the dev server forwards to the API like `/query`. Opening an
 asset without scrub sheets asks for them (`requestScrubSheets`); flows makes them in the
-background, and the details say where they are. The sheets are not shown yet.
+background, and the details say where they are. Under the video, a scrub strip shows frames from
+the coarse sheet; hovering shows the frame for that time (the coarse tile at once, the
+one-a-second tile as soon as its sheet has loaded) and clicking, dragging or the arrow keys seek.
+While the sheets are made the strip shimmers and the page checks every 15 s; without them it
+says so. In every state it still seeks.
 
 **Users** (`/users`): people (not service accounts), searched by name or email, with their groups;
 make an administrator or not, switch off and on. Not your own account. Each user's grants open under

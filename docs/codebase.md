@@ -217,6 +217,10 @@ requests an administrator's.
 - `NuxtLink` works in tests through a stub (`test/setup.ts`). A page with a route parameter is
   a thin file that passes the parameter to a component (`pages/assets/[id].vue` →
   `components/AssetView.vue`); the component is what is tested.
+- Scrub sheets on the asset page: `utils/scrub.ts` finds a tile for a time (the same rule as
+  `scrub.FrameAt` in Go) and places it with percentage background positions, so a tile fills a
+  box of any size. `components/ScrubBar.vue` is the strip under the video; `useAsset` polls
+  `scrubStatus` while it is `PENDING` and stops in `dispose()`, which `AssetView` calls on unmount.
 - The asset page (`useAsset`) reuses `readCues` and `grouped` from `useSubtitles`. The preview
   plays from `/media/renditions/{id}`, which the dev server forwards like `/query`.
 

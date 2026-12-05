@@ -25,6 +25,17 @@
 
   --radius-control: 0.5rem;
   --radius-card: 0.875rem;
+
+  /* A placeholder that is being filled: a light band moving across. */
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
 }
 
 @layer base {

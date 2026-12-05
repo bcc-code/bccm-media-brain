@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
-import { LAYER_COLORS, layerTag, type Layer } from '../composables/useAsset'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import ScrubBar from './ScrubBar.vue'
+import { LAYER_COLORS, layerTag, type Layer, type ScrubStatus } from '../composables/useAsset'
 import { timecode } from '../composables/useSubtitles'
+import { sheetsDuration, type ScrubSheet } from '../utils/scrub'
 
 const props = defineProps<{
   /** The preview's address, or null when the asset has none. */
@@ -10,16 +12,38 @@ const props = defineProps<{
   /** How far the timeline goes when there is no video to say so, in milliseconds. */
   duration: number
   showTags: boolean
+  /** The scrub sheets under the video, or where they are; none without a preview. */
+  scrub?: { status: ScrubStatus; sheets: ScrubSheet[] }
+  /** The preview's length as registered, until the video says. */
+  previewDuration?: number
 }>()
 /** Where the preview is, in milliseconds. */
 const time = defineModel<number>('time', { required: true })
 
 const video = ref<HTMLVideoElement | null>(null)
 const failed = ref(false)
+/** The video's own length once its metadata is in, in milliseconds. */
+const videoDuration = ref(0)
 watch(
   () => props.url,
-  () => (failed.value = false),
+  () => {
+    failed.value = false
+    videoDuration.value = 0
+  },
 )
+
+const scrubDuration = computed(() => videoDuration.value || props.previewDuration || sheetsDuration(props.scrub?.sheets ?? []))
+
+function metadata() {
+  const d = video.value?.duration
+  if (d && Number.isFinite(d)) videoDuration.value = Math.round(d * 1000)
+}
+
+/** Moves the video to ms; the strip under it calls this. */
+function seek(ms: number) {
+  if (video.value) video.value.currentTime = ms / 1000
+  time.value = ms
+}
 
 // timeupdate comes about four times a second, too seldom for a subtitle to change on time, so
 // while the video plays the time is read every frame.
@@ -38,7 +62,7 @@ function stopped() {
 }
 onBeforeUnmount(() => cancelAnimationFrame(frame))
 
-function scrub(e: Event) {
+function slide(e: Event) {
   time.value = Number((e.target as HTMLInputElement).value)
 }
 </script>
@@ -59,6 +83,7 @@ function scrub(e: Event) {
         @seeked="stopped"
         @timeupdate="stopped"
         @ended="stopped"
+        @loadedmetadata="metadata"
         @error="failed = true"
       />
       <div v-else data-test="no-preview" class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center">
@@ -115,6 +140,14 @@ function scrub(e: Event) {
       </div>
     </div>
 
+    <ScrubBar
+      v-if="url && !failed && scrub"
+      :status="scrub.status"
+      :sheets="scrub.sheets"
+      :duration="scrubDuration"
+      :time="time"
+      @seek="seek"
+    />
     <div v-if="!url || failed" class="flex items-center gap-3 border-t border-border px-4 py-3">
       <span class="shrink-0 font-mono text-xs">{{ timecode(time) }}</span>
       <input
@@ -127,7 +160,7 @@ function scrub(e: Event) {
         step="100"
         :value="time"
         :disabled="duration === 0"
-        @input="scrub"
+        @input="slide"
       />
       <span class="shrink-0 font-mono text-xs text-muted-foreground">{{ timecode(duration) }}</span>
     </div>

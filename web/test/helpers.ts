@@ -5,6 +5,7 @@ import type { AssetRow } from '../app/composables/useAssets'
 import type { AssetDetail } from '../app/composables/useAsset'
 import type { Person, UserGrant } from '../app/composables/useUsers'
 import type { StorageLocation } from '../app/composables/useStorage'
+import type { ScrubSheet } from '../app/utils/scrub'
 
 export function account(over: Partial<ServiceAccount> = {}): ServiceAccount {
   return {
@@ -109,6 +110,7 @@ export function assetDetail(over: Partial<AssetDetail> = {}): AssetDetail {
     updatedAt: '2026-11-24T14:08:00Z',
     myLevel: 'EDIT',
     scrubStatus: 'READY',
+    scrubSheets: [],
     type: { name: 'Programme' },
     projects: [
       { role: 'SOURCE', linkOrigin: 'FOLDER', project: { id: 'PJ-1', code: 'AC26', name: 'Autumn conference' } },
@@ -183,4 +185,9 @@ export function location(over: Partial<StorageLocation> = {}): StorageLocation {
     createdAt: '2026-11-20T08:00:00Z',
     ...over,
   }
+}
+
+/** A coarse sheet of 100 frames 2.5 s apart; override for fine ones. */
+export function sheet(over: Partial<ScrubSheet> = {}): ScrubSheet {
+  return { id: 'SC-c', url: '/media/scrub/SC-c', startMs: 0, intervalMs: 2500, frames: 100, columns: 10, rows: 10, tileWidth: 240, tileHeight: 136, ...over }
 }

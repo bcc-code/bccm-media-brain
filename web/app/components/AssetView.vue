@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import LayerPicker from './LayerPicker.vue'
 import PreviewPlayer from './PreviewPlayer.vue'
 import { useAsset } from '../composables/useAsset'
 
 const props = defineProps<{ id: string }>()
 
-const { asset, notFound, tracks, loading, error, selected, time, highlight, layers, preview, duration, load, toggle } = useAsset()
+const { asset, notFound, tracks, loading, error, selected, time, highlight, layers, preview, duration, load, toggle, dispose } = useAsset()
 const showTags = ref(true)
 
 watch(() => props.id, load, { immediate: true })
+onBeforeUnmount(dispose)
+
+const scrub = computed(() => (asset.value ? { status: asset.value.scrubStatus, sheets: asset.value.scrubSheets } : undefined))
 
 const level: Record<string, string> = {
   VIEW: 'View access',
@@ -90,7 +93,15 @@ const badge = 'rounded-[6px] px-1.5 py-0.5 text-xs font-medium'
 
       <div class="flex flex-wrap items-start gap-6">
         <section aria-label="Preview and subtitles" class="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
-          <PreviewPlayer v-model:time="time" :url="preview?.url ?? null" :layers="layers" :duration="duration" :show-tags="showTags" />
+          <PreviewPlayer
+            v-model:time="time"
+            :url="preview?.url ?? null"
+            :layers="layers"
+            :duration="duration"
+            :show-tags="showTags"
+            :scrub="scrub"
+            :preview-duration="preview?.durationMs"
+          />
           <LayerPicker v-model:highlight="highlight" v-model:show-tags="showTags" :tracks="tracks" :selected="selected" @toggle="toggle" />
         </section>
 

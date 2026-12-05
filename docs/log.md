@@ -2,6 +2,18 @@
 
 Newest first. Each entry: what changed, why, and what was left out on purpose.
 
+## 2026-12-05 — Scrub strip on the asset page
+
+- Under the preview, a strip of frames from the coarse sheet. Hovering shows the frame for that
+  time with its timecode: the coarse tile at once, then the one-a-second tile once its sheet has
+  loaded (each fine sheet is fetched the first time it is needed). Click, drag and the arrow keys
+  (Shift for one second, Home, End) seek the video.
+- Why a strip of its own: the video's built-in controls cannot show pictures on their seek bar.
+- Placeholders: a shimmering strip with "Making the scrub preview…" while flows works (the page
+  asks every 15 s and swaps the frames in), a quiet one when there are none or they cannot be
+  made. The strip seeks in every state.
+- Left out: the strip in the asset list.
+
 ## 2026-12-05 — Storage locations and user grants in the web UI
 
 - `/storage`: create, edit and delete storage locations. Why now: making scrub sheets needs a

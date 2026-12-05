@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { cuesAt, layerTag, useAsset, type Layer, type ScrubStatus } from '../app/composables/useAsset'
-import { apiError, assetDetail, cue, cuePage, fakeFetch, history, json, loaded, revision, said } from './helpers'
+import { describe, expect, it, vi } from 'vitest'
+import { SCRUB_POLL_MS, cuesAt, layerTag, useAsset, type Layer, type ScrubStatus } from '../app/composables/useAsset'
+import { apiError, assetDetail, cue, cuePage, fakeFetch, history, json, loaded, revision, said, sheet } from './helpers'
 
 /** A layer as "<tag>: <text>", with changed words in brackets. */
 const shown = (layers: Layer[]) =>
@@ -17,7 +17,7 @@ describe('useAsset', () => {
     expect(a.tracks.value.map((t) => t.renditionId)).toEqual(['RE-en', 'RE-nb'])
     expect(a.selected.value).toEqual(['ST-3'])
     expect(sent[1]!.variables).toEqual({ id: 'ST-3', first: 5000, after: null })
-    expect(a.preview.value).toEqual({ renditionId: 'RE-p', url: '/media/renditions/RE-p' })
+    expect(a.preview.value).toEqual({ renditionId: 'RE-p', url: '/media/renditions/RE-p', durationMs: 60000 })
     expect(a.duration.value).toBe(3900)
     expect(a.loading.value).toBe(false)
   })
@@ -167,6 +167,58 @@ describe('cuesAt and layerTag', () => {
       await a.load('AS-1')
       await settle()
       expect(sent).toHaveLength(1)
+    }
+  })
+
+  it('checks every few seconds while the sheets are made, until they are there', async () => {
+    vi.useFakeTimers()
+    try {
+      const noTracks = (scrubStatus: ScrubStatus) => json({ data: { asset: assetDetail({ scrubStatus }), subtitleTracks: [] } })
+      const state = (scrubStatus: ScrubStatus, scrubSheets = [] as ReturnType<typeof sheet>[]) => json({ data: { asset: { scrubStatus, scrubSheets } } })
+      const { fetcher, sent } = fakeFetch(
+        noTracks('NONE'),
+        json({ data: { requestScrubSheets: 'PENDING' } }),
+        state('PENDING'),
+        apiError('down', { code: 'INTERNAL' }),
+        state('READY', [sheet()]),
+      )
+      const a = useAsset(fetcher)
+      await a.load('AS-1')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(a.asset.value?.scrubStatus).toBe('PENDING')
+      await vi.advanceTimersByTimeAsync(SCRUB_POLL_MS)
+      expect(sent[2]!.query).toContain('ScrubState')
+      await vi.advanceTimersByTimeAsync(SCRUB_POLL_MS) // a failure: asked again
+      await vi.advanceTimersByTimeAsync(SCRUB_POLL_MS)
+      expect(a.asset.value?.scrubStatus).toBe('READY')
+      expect(a.asset.value?.scrubSheets).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(SCRUB_POLL_MS * 3)
+      expect(sent).toHaveLength(5) // done: no more asking
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops checking when the page closes or another asset opens', async () => {
+    vi.useFakeTimers()
+    try {
+      const pending = () => json({ data: { asset: assetDetail({ scrubStatus: 'PENDING' }), subtitleTracks: [] } })
+      let { fetcher, sent } = fakeFetch(pending())
+      let a = useAsset(fetcher)
+      await a.load('AS-1')
+      a.dispose()
+      await vi.advanceTimersByTimeAsync(SCRUB_POLL_MS * 2)
+      expect(sent).toHaveLength(1)
+
+      // An answer for the asset that was left is dropped.
+      ;({ fetcher, sent } = fakeFetch(pending(), json({ data: { asset: assetDetail({ id: 'AS-2', scrubStatus: 'READY' }), subtitleTracks: [] } })))
+      a = useAsset(fetcher)
+      await a.load('AS-1')
+      await a.load('AS-2')
+      await vi.advanceTimersByTimeAsync(SCRUB_POLL_MS * 2)
+      expect(sent).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
     }
   })
 })

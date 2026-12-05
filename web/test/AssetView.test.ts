@@ -1,7 +1,7 @@
 import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import AssetView from '../app/components/AssetView.vue'
-import { apiError, assetDetail, cuePage, fakeFetch, history, json, loaded, said } from './helpers'
+import { apiError, assetDetail, cuePage, fakeFetch, history, json, loaded, said, sheet } from './helpers'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -153,6 +153,33 @@ describe('asset view', () => {
     expect(view.get('[data-test=level]').text()).toBe('OWNER?')
     await view.get('video').trigger('timeupdate')
     expect(lines(view)).toEqual(['en r1'])
+    view.unmount()
+  })
+
+  it('scrubs the video from the strip under it, over the video\'s own length', async () => {
+    const { view } = await open(json({ data: { asset: assetDetail({ scrubSheets: [sheet()] }), subtitleTracks: [] } }))
+    const bar = view.get('[data-test=scrub-bar]')
+    // The registered length first, the video's own once it says.
+    expect(bar.attributes('aria-valuemax')).toBe('60000')
+    const video = view.get('video').element as HTMLVideoElement
+    Object.defineProperty(video, 'duration', { value: 250, configurable: true })
+    await view.get('video').trigger('loadedmetadata')
+    expect(bar.attributes('aria-valuemax')).toBe('250000')
+    Object.defineProperty(video, 'duration', { value: Number.NaN, configurable: true })
+    await view.get('video').trigger('loadedmetadata') // a stream without a length: kept
+    expect(bar.attributes('aria-valuemax')).toBe('250000')
+
+    await bar.trigger('keydown', { key: 'End' })
+    expect(video.currentTime).toBe(250)
+    expect(bar.attributes('aria-valuenow')).toBe('250000')
+    view.unmount()
+  })
+
+  it('has no strip without a preview', async () => {
+    const { view } = await open(
+      json({ data: { asset: assetDetail({ versions: { nodes: [] } }), subtitleTracks: [] } }),
+    )
+    expect(view.find('[data-test=scrub]').exists()).toBe(false)
     view.unmount()
   })
 })

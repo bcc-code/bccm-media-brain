@@ -1,6 +1,7 @@
 import { computed, reactive, ref } from 'vue'
 import { wordDiff, type Segment } from '../utils/diff'
 import { ApiError, gql, type Fetcher } from '../utils/graphql'
+import { SHEET_FIELDS, type ScrubSheet } from '../utils/scrub'
 import { REVISION, cueText, grouped, readCues, type Cue, type Revision, type Track } from './useSubtitles'
 
 export interface AssetFile {
@@ -44,6 +45,8 @@ export interface AssetDetail {
   type: { name: string }
   projects: { role: string; linkOrigin: string; project: { id: string; code: string; name: string } | null }[]
   scrubStatus: ScrubStatus
+  /** Of the latest version that has any; coarse first. */
+  scrubSheets: ScrubSheet[]
   /** Oldest first. */
   versions: { nodes: Version[] }
 }
@@ -66,11 +69,15 @@ export function layerTag(r: Revision): string {
 const VERSIONS = 50
 
 const ASSET = `id revision title description capturedAt camera reel metadata legacyIds originalLanguage createdAt updatedAt myLevel scrubStatus
+  scrubSheets { ${SHEET_FIELDS} }
   type { name }
   projects { role linkOrigin project { id code name } }
   versions(first: ${VERSIONS}) { nodes { id number label status renditions {
     id kind language purpose files { role file { id mimeType durationMs width height } }
   } } }`
+
+/** How often the page asks whether scrub sheets being made have arrived. */
+export const SCRUB_POLL_MS = 15_000
 
 /** The cues shown at a moment, of overlapping cues all of them. */
 export function cuesAt(cues: Cue[], ms: number): Cue[] {
@@ -102,7 +109,39 @@ export function useAsset(fetcher?: Fetcher) {
   /** Off at first: against a layer 1 that is between cues, every word would be marked. */
   const highlight = ref(false)
 
+  let poll: ReturnType<typeof setTimeout> | undefined
+  /** Stops asking about scrub sheets; the page calls it when it closes. */
+  function dispose() {
+    clearTimeout(poll)
+    poll = undefined
+  }
+
+  /**
+   * While the sheets are being made, asks now and then whether they have arrived. A request
+   * counts as in progress for an hour on the server, so this ends by itself.
+   */
+  function pollScrub(id: string) {
+    dispose()
+    poll = setTimeout(async () => {
+      try {
+        const data = await gql<{ asset: Pick<AssetDetail, 'scrubStatus' | 'scrubSheets'> | null }>(
+          `query ScrubState($id: ID!) { asset(id: $id) { scrubStatus scrubSheets { ${SHEET_FIELDS} } } }`,
+          { id },
+          fetcher,
+        )
+        if (asset.value?.id === id && data.asset) {
+          asset.value.scrubStatus = data.asset.scrubStatus
+          asset.value.scrubSheets = data.asset.scrubSheets
+        }
+      } catch {
+        // Asked again next time.
+      }
+      if (asset.value?.id === id && asset.value.scrubStatus === 'PENDING') pollScrub(id)
+    }, SCRUB_POLL_MS)
+  }
+
   async function load(id: string) {
+    dispose()
     asset.value = null
     notFound.value = false
     tracks.value = []
@@ -122,6 +161,7 @@ export function useAsset(fetcher?: Fetcher) {
       }
       asset.value = data.asset
       if (data.asset.scrubStatus === 'NONE') void requestScrub(id)
+      else if (data.asset.scrubStatus === 'PENDING') pollScrub(id)
       tracks.value = grouped(data.subtitleTracks)
       const first = tracks.value.find((t) => t.language === data.asset!.originalLanguage) ?? tracks.value[0]
       if (first) await toggle(first.revisions[0]!.id)
@@ -146,7 +186,9 @@ export function useAsset(fetcher?: Fetcher) {
         { id },
         fetcher,
       )
-      if (asset.value?.id === id) asset.value.scrubStatus = data.requestScrubSheets
+      if (asset.value?.id !== id) return
+      asset.value.scrubStatus = data.requestScrubSheets
+      if (data.requestScrubSheets === 'PENDING') pollScrub(id)
     } catch {
       // Nothing to show: the next visit asks again.
     }
@@ -196,7 +238,12 @@ export function useAsset(fetcher?: Fetcher) {
     const versions = asset.value?.versions.nodes ?? []
     for (const v of [...versions].reverse()) {
       const r = v.renditions.find((x) => x.kind === 'ENCODE' && x.purpose === 'preview' && x.files.some((f) => f.role === 'VIDEO'))
-      if (r) return { renditionId: r.id, url: `/media/renditions/${encodeURIComponent(r.id)}` }
+      if (r)
+        return {
+          renditionId: r.id,
+          url: `/media/renditions/${encodeURIComponent(r.id)}`,
+          durationMs: r.files.find((f) => f.role === 'VIDEO')!.file.durationMs ?? 0,
+        }
     }
     return null
   })
@@ -208,5 +255,5 @@ export function useAsset(fetcher?: Fetcher) {
     return end
   })
 
-  return { asset, notFound, tracks, loading, error, selected, cuesLoading, time, highlight, layers, preview, duration, load, toggle }
+  return { asset, notFound, tracks, loading, error, selected, cuesLoading, time, highlight, layers, preview, duration, load, toggle, dispose }
 }
