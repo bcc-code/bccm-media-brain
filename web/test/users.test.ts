@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Page from '../app/pages/users.vue'
-import { apiError, fakeFetch, json, page, person } from './helpers'
+import { apiError, fakeFetch, json, page, person, userGrant } from './helpers'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -113,6 +113,38 @@ describe('users page', () => {
     await flushPromises()
     expect(p.get('[role=alert]').text()).toContain('not allowed')
     expect(p.get('[data-test=user]').text()).toContain('Grants only')
+    p.unmount()
+  })
+})
+
+describe('users page grants', () => {
+  it('opens a user\'s grants, adds one and revokes one', async () => {
+    const added = userGrant({ id: 'GR-2', program: { id: 'PG-2', code: 'BX', name: 'Bible Explorer' }, scopeId: 'PG-2' })
+    const { page: p, sent } = await mountPage(
+      page('users', [person({ grants: [userGrant()] }), person({ id: 'US-2', name: 'Bob' })], null, me),
+      page('programs', [{ id: 'PG-2', code: 'BX', name: 'Bible Explorer' }]),
+      json({ data: { grantAccess: added } }),
+      json({ data: { revokeAccess: true } }),
+    )
+    const toggles = p.findAll('[data-test=toggle-grants]')
+    expect(toggles.map((t) => t.text())).toEqual(['1 grant ▾', '0 grants ▾'])
+    await toggles[0]!.trigger('click')
+    await flushPromises()
+    expect(toggles[0]!.attributes('aria-expanded')).toBe('true')
+    const panel = p.get('[data-test=grants-row]')
+    await panel.get('[data-test=program]').setValue('PG-2')
+    await panel.get('[data-test=add-grant]').trigger('submit')
+    await flushPromises()
+    expect(sent[2]!.variables).toEqual({ in: { scope: 'PROGRAM', scopeId: 'PG-2', level: 'VIEW', expiresAt: null, userId: 'US-1' } })
+    expect(p.findAll('[data-test=toggle-grants]')[0]!.text()).toBe('2 grants ▴')
+
+    await p.findAll('[data-test=revoke]')[0]!.trigger('click')
+    await flushPromises()
+    expect(sent[3]!.variables).toEqual({ id: 'GR-1' })
+    expect(p.findAll('[data-test=grant]').map((g) => g.text())).toEqual([expect.stringContaining('Bible Explorer')])
+
+    await p.findAll('[data-test=toggle-grants]')[0]!.trigger('click')
+    expect(p.find('[data-test=grants-row]').exists()).toBe(false)
     p.unmount()
   })
 })

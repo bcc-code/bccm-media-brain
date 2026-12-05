@@ -32,6 +32,7 @@ const (
 	assumedCopies     = 3   // per file
 	assumedLinks      = 3   // projects per asset
 	assumedMemberOf   = 5   // groups per user
+	assumedGrants     = 20  // per user, with their groups'
 	assumedReference  = 20  // asset types, storage locations
 	assumedDirectory  = 100 // groups, service accounts, the grants on one object
 	assumedLanguages  = 200
@@ -128,6 +129,7 @@ func complexity() generated.ComplexityRoot {
 	c.SubtitleTrack.Export = func(int, subtitle.Format) int { return exportCost }
 	c.SubtitleCue.Words = assumed(assumedWords)
 	c.User.Groups = assumed(assumedMemberOf)
+	c.User.Grants = assumed(assumedGrants)
 
 	c.AssetConnection.Nodes, c.AssetConnection.PageInfo = connectionPart, connectionPart
 	c.AssetVersionConnection.Nodes, c.AssetVersionConnection.PageInfo = connectionPart, connectionPart

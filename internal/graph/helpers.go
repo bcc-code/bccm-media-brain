@@ -89,3 +89,11 @@ func values[T any](in []*T) []T {
 	}
 	return out
 }
+
+// loaded is a value from a loader that may not have it (id is empty then): null, not an error.
+func loaded[T any](v T, id string, err error) (*T, error) {
+	if err != nil || id == "" {
+		return nil, mask(err)
+	}
+	return &v, nil
+}

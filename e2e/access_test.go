@@ -716,3 +716,84 @@ func TestHasAccess(t *testing.T) {
 		t.Fatal("an expired grant gives access")
 	}
 }
+
+// A user's grants, their own and their groups', with what each is on: what the user page shows.
+func TestUserGrants(t *testing.T) {
+	w := newWorld(t, 144)
+	group := "crew-" + unique()
+	member, other := signIn(t, group), signIn(t)
+	var groupID string
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM user_group WHERE external_id = $1`, group).Scan(&groupID); err != nil {
+		t.Fatal(err)
+	}
+	grant(t, w.admin, "PROGRAM", w.prog.ID, "VIEW", to(member))
+	grant(t, w.admin, "PROJECT", w.projectA, "EDIT", map[string]any{"groupId": groupID})
+	grant(t, w.admin, "ASSET", w.c3.asset, "DOWNLOAD_ORIGINAL", to(member))
+	expired := grant(t, w.admin, "ASSET", w.c1.asset, "VIEW", to(member))
+	if _, err := pool.Exec(context.Background(), `UPDATE permission_grant SET expires_at = now() - interval '1 minute' WHERE id = $1`, expired); err != nil {
+		t.Fatal(err)
+	}
+	grant(t, w.admin, "ASSET", w.c2.asset, "VIEW", to(other))
+
+	type grantView struct {
+		Scope, Level string
+		GroupID      *string
+		Program      *struct{ ID string }
+		Project      *struct{ ID string }
+		Asset        *struct{ ID string }
+	}
+	const q = `query($s: String) { users(filter: {search: $s}) { nodes { id grants {
+		scope level groupId program { id } project { id } asset { id } } } } }`
+	grantsOf := func(as user, of user) []grantView {
+		t.Helper()
+		var out struct {
+			Users nodes[struct {
+				ID     string
+				Grants []grantView
+			}]
+		}
+		as.must(t, q, map[string]any{"s": of.email}, &out)
+		if len(out.Users) != 1 {
+			t.Fatalf("users = %+v", out.Users)
+		}
+		return out.Users[0].Grants
+	}
+
+	got := grantsOf(w.admin, member)
+	if len(got) != 3 {
+		t.Fatalf("grants = %+v", got)
+	}
+	byScope := map[string]grantView{}
+	for _, g := range got {
+		byScope[g.Scope] = g
+	}
+	p, pj, a := byScope["PROGRAM"], byScope["PROJECT"], byScope["ASSET"]
+	if p.Program == nil || p.Program.ID != w.prog.ID || p.Project != nil || p.Asset != nil || p.GroupID != nil || p.Level != "VIEW" {
+		t.Fatalf("program grant = %+v", p)
+	}
+	if pj.Project == nil || pj.Project.ID != w.projectA || pj.GroupID == nil || *pj.GroupID != groupID || pj.Level != "EDIT" {
+		t.Fatalf("project grant through the group = %+v", pj)
+	}
+	if a.Asset == nil || a.Asset.ID != w.c3.asset || a.Level != "DOWNLOAD_ORIGINAL" {
+		t.Fatalf("asset grant = %+v", a)
+	}
+
+	// Anyone else sees only their own grants: their own row has them, another's is empty.
+	var mine struct{ Me struct{ Grants []grantView } }
+	member.must(t, `{ me { grants { scope asset { id } project { id } } } }`, nil, &mine)
+	if len(mine.Me.Grants) != 3 {
+		t.Fatalf("own grants = %+v", mine.Me.Grants)
+	}
+	member.fails(t, "FORBIDDEN", q, map[string]any{"s": other.email})
+
+	// An asset the caller may not see is null on their grant, not an error.
+	if _, err := pool.Exec(context.Background(), `DELETE FROM asset_access WHERE asset_id = $1 AND principal_id = $2`, w.c3.asset, member.id); err != nil {
+		t.Fatal(err)
+	}
+	member.must(t, `{ me { grants { scope asset { id } } } }`, nil, &mine)
+	for _, g := range mine.Me.Grants {
+		if g.Scope == "ASSET" && g.Asset != nil {
+			t.Fatalf("an asset no longer visible is shown: %+v", g)
+		}
+	}
+}

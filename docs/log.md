@@ -2,6 +2,18 @@
 
 Newest first. Each entry: what changed, why, and what was left out on purpose.
 
+## 2026-12-05 — Storage locations and user grants in the web UI
+
+- `/storage`: create, edit and delete storage locations. Why now: making scrub sheets needs a
+  location for them, and that should not need the playground.
+- Users page: each user's grants under their row, with a form to grant a program, a project or an
+  asset (found by `AS-` or `VX-` id) at a level, optionally until a date, and revoke. Grants of the
+  user's groups are listed with the group and changed on the group, not here.
+- API: `User.grants` (own and through groups, not expired; another user's for administrators only,
+  like groups) and `Grant.program`, `project`, `asset`, so a grant shows what it is on.
+- Left out: grants for service accounts and groups in the UI, and a search for programs and
+  projects (the pickers list up to 500).
+
 ## 2026-12-04 — Missing scrub sheets are made when an asset is opened
 
 - Opening an asset page without sheets calls `requestScrubSheets`, which starts flows'

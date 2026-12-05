@@ -21,7 +21,14 @@ asset without scrub sheets asks for them (`requestScrubSheets`); flows makes the
 background, and the details say where they are. The sheets are not shown yet.
 
 **Users** (`/users`): people (not service accounts), searched by name or email, with their groups;
-make an administrator or not, switch off and on. Not your own account. Administrators only.
+make an administrator or not, switch off and on. Not your own account. Each user's grants open under
+their row: their own (revoke) and their groups' (shown with the group), and a form to grant a
+program, a project of a program, or an asset found by its `AS-` or `VX-` id, at a level, optionally
+until a date. Administrators only.
+
+**Storage** (`/storage`): storage locations: create, edit (sent with the revision it was edited
+from, so a change made meanwhile is a conflict), delete (refused while copies are registered on
+it). Administrators only, as the API decides.
 
 **Service accounts** (`/service-accounts`): list, create, switch off and on, make
 an administrator or not.

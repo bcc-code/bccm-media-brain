@@ -14,6 +14,33 @@ import (
 	"github.com/bcc-media/mediabrain/internal/graph/model"
 )
 
+// Program is the resolver for the program field.
+func (r *grantResolver) Program(ctx context.Context, obj *sqlc.PermissionGrant) (*sqlc.Program, error) {
+	if obj.Scope != sqlc.GrantScopeProgram {
+		return nil, nil
+	}
+	p, err := r.load(ctx).programs.Load(ctx, obj.ScopeID)
+	return loaded(p, p.ID, err)
+}
+
+// Project is the resolver for the project field.
+func (r *grantResolver) Project(ctx context.Context, obj *sqlc.PermissionGrant) (*sqlc.Project, error) {
+	if obj.Scope != sqlc.GrantScopeProject {
+		return nil, nil
+	}
+	p, err := r.load(ctx).projects.Load(ctx, obj.ScopeID)
+	return loaded(p, p.ID, err)
+}
+
+// Asset is the resolver for the asset field.
+func (r *grantResolver) Asset(ctx context.Context, obj *sqlc.PermissionGrant) (*sqlc.Asset, error) {
+	if obj.Scope != sqlc.GrantScopeAsset {
+		return nil, nil
+	}
+	a, err := r.load(ctx).assets.Load(ctx, obj.ScopeID)
+	return loaded(a, a.ID, err)
+}
+
 // GrantAccess is the resolver for the grantAccess field.
 func (r *mutationResolver) GrantAccess(ctx context.Context, input access.GrantInput) (*sqlc.PermissionGrant, error) {
 	return one(r.AccessSvc.Grant(ctx, input))
@@ -87,7 +114,18 @@ func (r *userResolver) Groups(ctx context.Context, obj *sqlc.AppUser) ([]*sqlc.U
 	return many(r.load(ctx).groups.Load(ctx, obj.ID))
 }
 
+// Grants is the resolver for the grants field.
+func (r *userResolver) Grants(ctx context.Context, obj *sqlc.AppUser) ([]*sqlc.PermissionGrant, error) {
+	return many(r.load(ctx).grants.Load(ctx, obj.ID))
+}
+
+// Grant returns generated.GrantResolver implementation.
+func (r *Resolver) Grant() generated.GrantResolver { return &grantResolver{r} }
+
 // User returns generated.UserResolver implementation.
 func (r *Resolver) User() generated.UserResolver { return &userResolver{r} }
 
-type userResolver struct{ *Resolver }
+type (
+	grantResolver struct{ *Resolver }
+	userResolver  struct{ *Resolver }
+)

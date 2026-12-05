@@ -22,6 +22,10 @@ interval. `Asset.scrubSheets` gives the sheets of the latest version that has an
 `AssetVersion.scrubSheets` those of one version, and `Asset.scrubFrame(atMs)` the finest tile that
 shows a time, for search hits.
 
+`User.grants` lists a user's grants that have not expired, their own and their groups' (`groupId`
+set); like `User.groups`, another user's are shown to administrators only. Each `Grant` has the
+object it is on, `program`, `project` or `asset`, null when the caller may not see it.
+
 Missing sheets are made on demand: `requestScrubSheets(assetId)` (anyone who may view the asset;
 the asset page calls it when it opens one without sheets) starts flows' `ScrubSheetsMediaBrain`
 through httpin (`FLOWS_URL`) and answers `PENDING`. A request counts as in progress for an hour, so

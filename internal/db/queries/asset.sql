@@ -123,3 +123,10 @@ WHERE id = @id RETURNING *;
 -- name: LockLegacyID :exec
 -- Serialises imports of the same legacy id until the transaction ends.
 SELECT pg_advisory_xact_lock(hashtextextended(@legacy_id::text, 0));
+
+-- name: GetVisibleAssets :many
+SELECT a.* FROM asset a
+WHERE a.id = ANY(@ids::text[])
+  AND (@is_admin::bool OR EXISTS (
+        SELECT 1 FROM asset_access aa WHERE aa.asset_id = a.id AND aa.principal_id = ANY(@principals::text[])
+          AND (aa.expires_at IS NULL OR aa.expires_at > now())));

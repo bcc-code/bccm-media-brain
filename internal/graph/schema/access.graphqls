@@ -31,6 +31,8 @@ type User {
   createdAt: Time!
   "Sorted by name. Another user's groups are shown to administrators only; anyone else sees an empty list."
   groups: [UserGroup!]!
+  "Grants that have not expired: the user's own, and those of the user's groups (groupId set). Another user's are shown to administrators only, like groups."
+  grants: [Grant!]!
 }
 
 input UserFilter {
@@ -58,6 +60,12 @@ type Grant {
   grantedBy: ID
   grantedAt: Time!
   expiresAt: Time
+  "The object when scope is PROGRAM."
+  program: Program
+  "The object when scope is PROJECT and the caller may see it."
+  project: Project
+  "The object when scope is ASSET and the caller may see it."
+  asset: Asset
 }
 
 input GrantInput {

@@ -462,6 +462,20 @@ func (s *Service) LinksFor(ctx context.Context, assetIDs []string) (map[string][
 	return out, nil
 }
 
+// ByID loads the assets the caller may see; the others are left out.
+func (s *Service) ByID(ctx context.Context, ids []string) (map[string]sqlc.Asset, error) {
+	p, err := access.From(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.GetVisibleAssets(ctx, sqlc.GetVisibleAssetsParams{Ids: ids, IsAdmin: p.Admin, Principals: p.IDs()})
+	out := make(map[string]sqlc.Asset, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r
+	}
+	return out, err
+}
+
 func (s *Service) RenditionsFor(ctx context.Context, versionIDs []string) (map[string][]sqlc.Rendition, error) {
 	rows, err := s.q.ListRenditions(ctx, versionIDs)
 	out := map[string][]sqlc.Rendition{}

@@ -41,6 +41,8 @@ type loaders struct {
 	programs       *loader.Loader[string, sqlc.Program]
 	projects       *loader.Loader[string, sqlc.Project]
 	groups         *loader.Loader[string, []sqlc.UserGroup]
+	grants         *loader.Loader[string, []sqlc.PermissionGrant]
+	assets         *loader.Loader[string, sqlc.Asset]
 	versionScrub   *loader.Loader[string, []scrub.Sheet]
 	assetScrub     *loader.Loader[string, []scrub.Sheet]
 	scrubStatus    *loader.Loader[string, scrub.Status]
@@ -77,6 +79,8 @@ func newLoaders(r *Resolver) *loaders {
 		programs:       loader.New(r.ProjectsSvc.ProgramsByID),
 		projects:       loader.New(r.ProjectsSvc.ProjectsByID),
 		groups:         loader.New(r.AccessSvc.GroupsFor),
+		grants:         loader.New(r.AccessSvc.GrantsFor),
+		assets:         loader.New(r.AssetsSvc.ByID),
 		versionScrub:   loader.New(r.ScrubSvc.OfVersions),
 		assetScrub:     loader.New(r.ScrubSvc.OfAssets),
 		scrubStatus:    loader.New(r.ScrubSvc.Statuses),

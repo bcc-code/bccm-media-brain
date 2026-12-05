@@ -76,6 +76,7 @@ type Querier interface {
 	GetUser(ctx context.Context, id string) (AppUser, error)
 	GetUserByEmail(ctx context.Context, email string) (AppUser, error)
 	GetUserByExternalID(ctx context.Context, externalID string) (AppUser, error)
+	GetVisibleAssets(ctx context.Context, arg GetVisibleAssetsParams) ([]Asset, error)
 	// Whether any of the principals holds a grant that has not expired, on anything.
 	HasGrants(ctx context.Context, principals []string) (bool, error)
 	// One row per level, with the latest time a grant of that level ends (NULL: never). Readers
@@ -95,6 +96,8 @@ type Querier interface {
 	ListFileHashes(ctx context.Context, fileIds []string) ([]FileHash, error)
 	ListFiles(ctx context.Context, arg ListFilesParams) ([]File, error)
 	ListGrants(ctx context.Context, arg ListGrantsParams) ([]PermissionGrant, error)
+	// Each user's grants that have not expired: their own, and those of their groups.
+	ListGrantsForUsers(ctx context.Context, ids []string) ([]ListGrantsForUsersRow, error)
 	ListGroupsForUsers(ctx context.Context, ids []string) ([]ListGroupsForUsersRow, error)
 	ListLanguages(ctx context.Context, activeOnly bool) ([]Language, error)
 	ListPrograms(ctx context.Context, arg ListProgramsParams) ([]Program, error)

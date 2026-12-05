@@ -3,7 +3,8 @@ import type { ServiceAccount } from '../app/composables/useServiceAccounts'
 import type { Cue, Revision } from '../app/composables/useSubtitles'
 import type { AssetRow } from '../app/composables/useAssets'
 import type { AssetDetail } from '../app/composables/useAsset'
-import type { Person } from '../app/composables/useUsers'
+import type { Person, UserGrant } from '../app/composables/useUsers'
+import type { StorageLocation } from '../app/composables/useStorage'
 
 export function account(over: Partial<ServiceAccount> = {}): ServiceAccount {
   return {
@@ -71,6 +72,7 @@ export function person(over: Partial<Person> = {}): Person {
     isAdmin: false,
     createdAt: '2026-11-11T09:30:00Z',
     groups: [],
+    grants: [],
     ...over,
   }
 }
@@ -155,3 +157,30 @@ export const said: Record<string, ReturnType<typeof cue>[]> = {
 
 export const loaded = (over: Partial<AssetDetail> = {}) => json({ data: { asset: assetDetail(over), subtitleTracks: history } })
 
+export function userGrant(over: Partial<UserGrant> = {}): UserGrant {
+  return {
+    id: 'GR-1',
+    scope: 'PROGRAM',
+    scopeId: 'PG-1',
+    level: 'VIEW',
+    groupId: null,
+    expiresAt: null,
+    program: { id: 'PG-1', code: 'AC', name: 'Autumn conference' },
+    project: null,
+    asset: null,
+    ...over,
+  }
+}
+
+export function location(over: Partial<StorageLocation> = {}): StorageLocation {
+  return {
+    id: 'SL-1',
+    revision: 1,
+    name: 'isilon',
+    kind: 'NAS',
+    baseUri: 'file:///mnt/isilon/',
+    online: true,
+    createdAt: '2026-11-20T08:00:00Z',
+    ...over,
+  }
+}

@@ -540,6 +540,54 @@ func (q *Queries) ListGrants(ctx context.Context, arg ListGrantsParams) ([]Permi
 	return items, nil
 }
 
+const listGrantsForUsers = `-- name: ListGrantsForUsers :many
+SELECT m.user_id, g.id, g.user_id, g.group_id, g.scope, g.scope_id, g.level, g.granted_by, g.granted_at, g.expires_at FROM (
+    SELECT u.id AS user_id, NULL::text AS group_id FROM app_user u WHERE u.id = ANY($1::text[])
+    UNION ALL
+    SELECT gm.user_id, gm.group_id FROM user_group_member gm WHERE gm.user_id = ANY($1::text[])
+) m
+JOIN permission_grant g ON (m.group_id IS NULL AND g.user_id = m.user_id) OR g.group_id = m.group_id
+WHERE g.expires_at IS NULL OR g.expires_at > now()
+ORDER BY g.scope, g.granted_at, g.id
+`
+
+type ListGrantsForUsersRow struct {
+	UserID          string          `json:"user_id"`
+	PermissionGrant PermissionGrant `json:"permission_grant"`
+}
+
+// Each user's grants that have not expired: their own, and those of their groups.
+func (q *Queries) ListGrantsForUsers(ctx context.Context, ids []string) ([]ListGrantsForUsersRow, error) {
+	rows, err := q.db.Query(ctx, listGrantsForUsers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGrantsForUsersRow
+	for rows.Next() {
+		var i ListGrantsForUsersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.PermissionGrant.ID,
+			&i.PermissionGrant.UserID,
+			&i.PermissionGrant.GroupID,
+			&i.PermissionGrant.Scope,
+			&i.PermissionGrant.ScopeID,
+			&i.PermissionGrant.Level,
+			&i.PermissionGrant.GrantedBy,
+			&i.PermissionGrant.GrantedAt,
+			&i.PermissionGrant.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGroupsForUsers = `-- name: ListGroupsForUsers :many
 SELECT m.user_id, g.id, g.name, g.external_id, g.description FROM user_group_member m JOIN user_group g ON g.id = m.group_id
 WHERE m.user_id = ANY($1::text[])

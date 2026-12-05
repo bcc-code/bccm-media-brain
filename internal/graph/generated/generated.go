@@ -45,6 +45,7 @@ type ResolverRoot interface {
 	File() FileResolver
 	FileCopy() FileCopyResolver
 	FileHash() FileHashResolver
+	Grant() GrantResolver
 	Mutation() MutationResolver
 	Program() ProgramResolver
 	Project() ProjectResolver
@@ -160,12 +161,15 @@ type ComplexityRoot struct {
 	}
 
 	Grant struct {
+		Asset     func(childComplexity int) int
 		ExpiresAt func(childComplexity int) int
 		GrantedAt func(childComplexity int) int
 		GrantedBy func(childComplexity int) int
 		GroupID   func(childComplexity int) int
 		ID        func(childComplexity int) int
 		Level     func(childComplexity int) int
+		Program   func(childComplexity int) int
+		Project   func(childComplexity int) int
 		Scope     func(childComplexity int) int
 		ScopeID   func(childComplexity int) int
 		UserID    func(childComplexity int) int
@@ -393,6 +397,7 @@ type ComplexityRoot struct {
 		CreatedAt  func(childComplexity int) int
 		Email      func(childComplexity int) int
 		ExternalID func(childComplexity int) int
+		Grants     func(childComplexity int) int
 		Groups     func(childComplexity int) int
 		ID         func(childComplexity int) int
 		IsAdmin    func(childComplexity int) int
@@ -442,6 +447,11 @@ type FileCopyResolver interface {
 }
 type FileHashResolver interface {
 	Value(ctx context.Context, obj *sqlc.FileHash) (string, error)
+}
+type GrantResolver interface {
+	Program(ctx context.Context, obj *sqlc.PermissionGrant) (*sqlc.Program, error)
+	Project(ctx context.Context, obj *sqlc.PermissionGrant) (*sqlc.Project, error)
+	Asset(ctx context.Context, obj *sqlc.PermissionGrant) (*sqlc.Asset, error)
 }
 type MutationResolver interface {
 	GrantAccess(ctx context.Context, input access.GrantInput) (*sqlc.PermissionGrant, error)
@@ -534,6 +544,7 @@ type SubtitleTrackResolver interface {
 }
 type UserResolver interface {
 	Groups(ctx context.Context, obj *sqlc.AppUser) ([]*sqlc.UserGroup, error)
+	Grants(ctx context.Context, obj *sqlc.AppUser) ([]*sqlc.PermissionGrant, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -988,6 +999,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.FileHash.Value(childComplexity), true
 
+	case "Grant.asset":
+		if e.ComplexityRoot.Grant.Asset == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Grant.Asset(childComplexity), true
 	case "Grant.expiresAt":
 		if e.ComplexityRoot.Grant.ExpiresAt == nil {
 			break
@@ -1024,6 +1041,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Grant.Level(childComplexity), true
+	case "Grant.program":
+		if e.ComplexityRoot.Grant.Program == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Grant.Program(childComplexity), true
+	case "Grant.project":
+		if e.ComplexityRoot.Grant.Project == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Grant.Project(childComplexity), true
 	case "Grant.scope":
 		if e.ComplexityRoot.Grant.Scope == nil {
 			break
@@ -2381,6 +2410,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.User.ExternalID(childComplexity), true
+	case "User.grants":
+		if e.ComplexityRoot.User.Grants == nil {
+			break
+		}
+
+		return e.ComplexityRoot.User.Grants(childComplexity), true
 	case "User.groups":
 		if e.ComplexityRoot.User.Groups == nil {
 			break
@@ -2589,6 +2624,8 @@ type User {
   createdAt: Time!
   "Sorted by name. Another user's groups are shown to administrators only; anyone else sees an empty list."
   groups: [UserGroup!]!
+  "Grants that have not expired: the user's own, and those of the user's groups (groupId set). Another user's are shown to administrators only, like groups."
+  grants: [Grant!]!
 }
 
 input UserFilter {
@@ -2616,6 +2653,12 @@ type Grant {
   grantedBy: ID
   grantedAt: Time!
   expiresAt: Time
+  "The object when scope is PROGRAM."
+  program: Program
+  "The object when scope is PROJECT and the caller may see it."
+  project: Project
+  "The object when scope is ASSET and the caller may see it."
+  asset: Asset
 }
 
 input GrantInput {
@@ -3626,6 +3669,12 @@ func (ec *executionContext) childFields_Grant(ctx context.Context, field graphql
 		return ec.fieldContext_Grant_grantedAt(ctx, field)
 	case "expiresAt":
 		return ec.fieldContext_Grant_expiresAt(ctx, field)
+	case "program":
+		return ec.fieldContext_Grant_program(ctx, field)
+	case "project":
+		return ec.fieldContext_Grant_project(ctx, field)
+	case "asset":
+		return ec.fieldContext_Grant_asset(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Grant", field.Name)
 }
@@ -3946,6 +3995,8 @@ func (ec *executionContext) childFields_User(ctx context.Context, field graphql.
 		return ec.fieldContext_User_createdAt(ctx, field)
 	case "groups":
 		return ec.fieldContext_User_groups(ctx, field)
+	case "grants":
+		return ec.fieldContext_User_grants(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type User", field.Name)
 }
@@ -7375,6 +7426,102 @@ func (ec *executionContext) _Grant_expiresAt(ctx context.Context, field graphql.
 }
 func (ec *executionContext) fieldContext_Grant_expiresAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Grant", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Grant_program(ctx context.Context, field graphql.CollectedField, obj *sqlc.PermissionGrant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Grant_program(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Grant().Program(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *sqlc.Program) graphql.Marshaler {
+			return ec.marshalOProgram2ᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋdbᚋsqlcᚐProgram(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Grant_program(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Grant",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Program(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Grant_project(ctx context.Context, field graphql.CollectedField, obj *sqlc.PermissionGrant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Grant_project(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Grant().Project(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *sqlc.Project) graphql.Marshaler {
+			return ec.marshalOProject2ᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋdbᚋsqlcᚐProject(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Grant_project(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Grant",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Project(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Grant_asset(ctx context.Context, field graphql.CollectedField, obj *sqlc.PermissionGrant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Grant_asset(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Grant().Asset(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *sqlc.Asset) graphql.Marshaler {
+			return ec.marshalOAsset2ᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋdbᚋsqlcᚐAsset(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Grant_asset(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Grant",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Asset(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Language_code(ctx context.Context, field graphql.CollectedField, obj *sqlc.Language) (ret graphql.Marshaler) {
@@ -12891,6 +13038,38 @@ func (ec *executionContext) fieldContext_User_groups(_ context.Context, field gr
 	return fc, nil
 }
 
+func (ec *executionContext) _User_grants(ctx context.Context, field graphql.CollectedField, obj *sqlc.AppUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_User_grants(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.User().Grants(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*sqlc.PermissionGrant) graphql.Marshaler {
+			return ec.marshalNGrant2ᚕᚖgithubᚗcomᚋbccᚑmediaᚋmediabrainᚋinternalᚋdbᚋsqlcᚐPermissionGrantᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_User_grants(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "User",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Grant(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _UserConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *model.UserConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -16189,48 +16368,66 @@ func (ec *executionContext) _Grant(ctx context.Context, sel ast.SelectionSet, ob
 		case "id":
 			out.Values[i] = ec._Grant_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "scope":
 			out.Values[i] = ec._Grant_scope(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "scopeId":
 			out.Values[i] = ec._Grant_scopeId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "level":
 			out.Values[i] = ec._Grant_level(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "userId":
 			out.Values[i] = ec._Grant_userId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "groupId":
 			out.Values[i] = ec._Grant_groupId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "grantedBy":
 			out.Values[i] = ec._Grant_grantedBy(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "grantedAt":
 			out.Values[i] = ec._Grant_grantedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "expiresAt":
 			out.Values[i] = ec._Grant_expiresAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "program":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Grant_program(ctx, field, obj)
+				})
+		case "project":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Grant_project(ctx, field, obj)
+				})
+		case "asset":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Grant_asset(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -17752,6 +17949,12 @@ func (ec *executionContext) _User(ctx context.Context, sel ast.SelectionSet, obj
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._User_groups(ctx, field, obj)
+				})
+		case "grants":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._User_grants(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

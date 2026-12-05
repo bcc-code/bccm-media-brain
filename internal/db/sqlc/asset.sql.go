@@ -357,6 +357,54 @@ func (q *Queries) GetRendition(ctx context.Context, id string) (GetRenditionRow,
 	return i, err
 }
 
+const getVisibleAssets = `-- name: GetVisibleAssets :many
+SELECT a.id, a.type_id, a.title, a.description, a.captured_at, a.camera, a.reel, a.metadata, a.legacy_ids, a.created_at, a.updated_at, a.original_language, a.revision FROM asset a
+WHERE a.id = ANY($1::text[])
+  AND ($2::bool OR EXISTS (
+        SELECT 1 FROM asset_access aa WHERE aa.asset_id = a.id AND aa.principal_id = ANY($3::text[])
+          AND (aa.expires_at IS NULL OR aa.expires_at > now())))
+`
+
+type GetVisibleAssetsParams struct {
+	Ids        []string `json:"ids"`
+	IsAdmin    bool     `json:"is_admin"`
+	Principals []string `json:"principals"`
+}
+
+func (q *Queries) GetVisibleAssets(ctx context.Context, arg GetVisibleAssetsParams) ([]Asset, error) {
+	rows, err := q.db.Query(ctx, getVisibleAssets, arg.Ids, arg.IsAdmin, arg.Principals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Asset
+	for rows.Next() {
+		var i Asset
+		if err := rows.Scan(
+			&i.ID,
+			&i.TypeID,
+			&i.Title,
+			&i.Description,
+			&i.CapturedAt,
+			&i.Camera,
+			&i.Reel,
+			&i.Metadata,
+			&i.LegacyIds,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OriginalLanguage,
+			&i.Revision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const linkAssetProject = `-- name: LinkAssetProject :one
 INSERT INTO asset_project (asset_id, project_id, role, link_origin) VALUES ($1, $2, $3, $4) RETURNING asset_id, project_id, role, link_origin, created_at
 `

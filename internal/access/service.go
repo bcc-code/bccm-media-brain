@@ -241,19 +241,49 @@ func (s *Service) Users(ctx context.Context, f UserFilter, first int, after *str
 // GroupsFor returns the groups of each user. Others' groups are for administrators: anyone
 // else gets only their own, as an empty list for the rest, since a user can show up where
 // its id is known (me, createdBy) without the caller being allowed to list users.
-func (s *Service) GroupsFor(ctx context.Context, userIDs []string) (map[string][]sqlc.UserGroup, error) {
+// GrantsFor loads each user's grants that have not expired, their own and their groups'.
+// Like groups, another user's are shown to administrators only.
+func (s *Service) GrantsFor(ctx context.Context, userIDs []string) (map[string][]sqlc.PermissionGrant, error) {
+	ids, err := visibleUsers(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]sqlc.PermissionGrant, len(userIDs))
+	for _, id := range userIDs {
+		out[id] = []sqlc.PermissionGrant{}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.ListGrantsForUsers(ctx, ids)
+	for _, r := range rows {
+		out[r.UserID] = append(out[r.UserID], r.PermissionGrant)
+	}
+	return out, err
+}
+
+// visibleUsers is the users whose groups and grants the caller may see: all for an
+// administrator, else only the caller.
+func visibleUsers(ctx context.Context, userIDs []string) ([]string, error) {
 	p, err := From(ctx)
 	if err != nil {
 		return nil, err
 	}
-	ids := userIDs
-	if !p.Admin {
-		ids = nil
-		for _, id := range userIDs {
-			if id == p.UserID {
-				ids = []string{id}
-			}
+	if p.Admin {
+		return userIDs, nil
+	}
+	for _, id := range userIDs {
+		if id == p.UserID {
+			return []string{id}, nil
 		}
+	}
+	return nil, nil
+}
+
+func (s *Service) GroupsFor(ctx context.Context, userIDs []string) (map[string][]sqlc.UserGroup, error) {
+	ids, err := visibleUsers(ctx, userIDs)
+	if err != nil {
+		return nil, err
 	}
 	out := make(map[string][]sqlc.UserGroup, len(userIDs))
 	for _, id := range userIDs {

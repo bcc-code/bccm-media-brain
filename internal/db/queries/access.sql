@@ -182,3 +182,14 @@ RETURNING *;
 UPDATE app_user SET kind = 'service', name = @name::text, is_admin = @is_admin
 WHERE id = @id AND kind = 'person'
 RETURNING *;
+
+-- name: ListGrantsForUsers :many
+-- Each user's grants that have not expired: their own, and those of their groups.
+SELECT m.user_id, sqlc.embed(g) FROM (
+    SELECT u.id AS user_id, NULL::text AS group_id FROM app_user u WHERE u.id = ANY(@ids::text[])
+    UNION ALL
+    SELECT gm.user_id, gm.group_id FROM user_group_member gm WHERE gm.user_id = ANY(@ids::text[])
+) m
+JOIN permission_grant g ON (m.group_id IS NULL AND g.user_id = m.user_id) OR g.group_id = m.group_id
+WHERE g.expires_at IS NULL OR g.expires_at > now()
+ORDER BY g.scope, g.granted_at, g.id;

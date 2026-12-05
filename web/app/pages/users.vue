@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AccountSwitch from '../components/AccountSwitch.vue'
+import UserGrants from '../components/UserGrants.vue'
 import { useUsers } from '../composables/useUsers'
 
-const { users, search, meId, loading, loaded, error, changeError, hasMore, saving, reload, more, setAdmin, setActive } =
+const { users, search, meId, loading, loaded, error, changeError, hasMore, saving, reload, more, setAdmin, setActive, addGrant, revokeGrant } =
   useUsers()
+
+/** The user whose grants are open under their row. */
+const open = ref<string | null>(null)
 
 onMounted(reload)
 
@@ -68,12 +72,14 @@ const input =
                 <th :class="th">User</th>
                 <th :class="th">Groups</th>
                 <th :class="th">Role</th>
+                <th :class="th">Access</th>
                 <th :class="th">Created</th>
                 <th :class="th">Active</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="u in users" :key="u.id" data-test="user">
+              <template v-for="u in users" :key="u.id">
+              <tr data-test="user">
                 <td :class="td">
                   <div class="flex flex-col">
                     <span class="font-medium">
@@ -104,6 +110,17 @@ const input =
                     </span>
                   </div>
                 </td>
+                <td :class="td">
+                  <button
+                    type="button"
+                    data-test="toggle-grants"
+                    class="h-8 whitespace-nowrap rounded-control border border-border px-3 text-[13px] font-medium hover:bg-accent focus-visible:focus-ring"
+                    :aria-expanded="open === u.id"
+                    @click="open = open === u.id ? null : u.id"
+                  >
+                    {{ u.grants.length === 1 ? '1 grant' : `${u.grants.length} grants` }} {{ open === u.id ? '▴' : '▾' }}
+                  </button>
+                </td>
                 <td :class="[td, 'font-mono text-[13px]']">{{ u.createdAt.slice(0, 10) }}</td>
                 <td :class="td">
                   <AccountSwitch
@@ -115,13 +132,19 @@ const input =
                   />
                 </td>
               </tr>
+              <tr v-if="open === u.id" data-test="grants-row">
+                <td :class="[td, 'bg-background/40']" colspan="6">
+                  <UserGrants :user="u" :add="(input) => addGrant(u.id, input)" :revoke="(id) => revokeGrant(u.id, id)" />
+                </td>
+              </tr>
+              </template>
               <tr v-if="loaded && users.length === 0">
-                <td :class="[td, 'text-muted-foreground']" colspan="5">
+                <td :class="[td, 'text-muted-foreground']" colspan="6">
                   {{ search.trim() ? 'Nobody matches.' : 'Nobody has signed in yet.' }}
                 </td>
               </tr>
               <tr v-if="loading && !loaded">
-                <td :class="[td, 'text-muted-foreground']" colspan="5">Loading…</td>
+                <td :class="[td, 'text-muted-foreground']" colspan="6">Loading…</td>
               </tr>
             </tbody>
           </table>
@@ -138,7 +161,7 @@ const input =
         {{ loading ? 'Loading…' : 'Load more' }}
       </button>
       <p class="text-xs text-muted-foreground">
-        A change takes up to a minute to apply. A user who is switched off is refused. You cannot change your own account here.
+        A grant applies at once; a change of role or state takes up to a minute. A user who is switched off is refused. You cannot change your own account here.
       </p>
     </section>
   </main>
