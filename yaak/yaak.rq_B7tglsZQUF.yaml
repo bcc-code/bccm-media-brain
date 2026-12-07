@@ -9,14 +9,15 @@ authentication: {}
 authenticationType: null
 body:
   query: |
-    query($filter: AssetFilter, $first: Int, $after: String) {
-      assets(filter: $filter, first: $first, after: $after) {
+    query($filter: AssetFilter, $first: Int, $after: String, $offset: Int) {
+      assets(filter: $filter, first: $first, after: $after, offset: $offset) {
         nodes {
           id title myLevel capturedAt camera reel originalLanguage
           type { name }
           projects { role project { id code } }
         }
         pageInfo { hasNextPage endCursor }
+        totalCount
       }
     }
   variables: |-
@@ -28,10 +29,11 @@ body:
         "legacyId":null
       },
       "first": 50,
-      "after": null
+      "after": null,
+      "offset": 0
     }
 bodyType: graphql
-description: ''
+description: 'Page with after (a cursor) or offset (numbered pages), not both. totalCount is counted only when asked for.'
 headers:
 - enabled: true
   name: Content-Type

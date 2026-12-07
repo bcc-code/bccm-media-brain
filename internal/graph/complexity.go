@@ -99,7 +99,9 @@ func complexity() generated.ComplexityRoot {
 	var c generated.ComplexityRoot
 	page := paged(domain.DefaultLimit, domain.MaxLimit)
 
-	c.Query.Assets = func(child int, _ *asset.Filter, first *int, after *string) int { return page(child, first, after) }
+	c.Query.Assets = func(child int, _ *asset.Filter, first *int, after *string, _ *int) int {
+		return page(child, first, after)
+	}
 	c.Query.Files = page
 	c.Query.Programs = page
 	c.Query.Users = func(child int, _ *access.UserFilter, first *int, after *string) int { return page(child, first, after) }

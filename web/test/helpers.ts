@@ -95,6 +95,11 @@ export function page<T>(field: string, nodes: T[], endCursor: string | null = nu
   return json({ data: { ...extra, [field]: { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } } } })
 }
 
+/** The answer to one numbered page of the asset list. */
+export function assetPage(nodes: AssetRow[], totalCount = nodes.length): Response {
+  return json({ data: { assets: { nodes, totalCount } } })
+}
+
 export function assetDetail(over: Partial<AssetDetail> = {}): AssetDetail {
   return {
     id: 'AS-1',

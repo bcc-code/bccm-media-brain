@@ -179,8 +179,11 @@ extend type Query {
   assetTypes: [AssetType!]!
   languages(activeOnly: Boolean! = true): [Language!]!
   asset(id: ID!): Asset
-  "Newest first."
-  assets(filter: AssetFilter, first: Int = 50, after: String): AssetConnection!
+  """
+  Newest first. Page with after (the cursor of the page before), or with offset (how many
+  assets to skip, for numbered pages); not both.
+  """
+  assets(filter: AssetFilter, first: Int = 50, after: String, offset: Int): AssetConnection!
   assetVersion(id: ID!): AssetVersion
   rendition(id: ID!): Rendition
 }
@@ -227,6 +230,8 @@ extend type Mutation {
 type AssetConnection {
   nodes: [Asset!]!
   pageInfo: PageInfo!
+  "How many assets match the filter, of those the caller may see. Counted only when asked for."
+  totalCount: Int!
 }
 
 "One page of the versions of an asset."

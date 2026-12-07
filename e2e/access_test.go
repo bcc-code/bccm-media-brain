@@ -46,14 +46,23 @@ func newWorld(t *testing.T, seed uint64) world {
 	return w
 }
 
-// visible returns which of the world's assets the user finds in the asset list.
+// visible returns which of the world's assets the user finds in the asset list. The list's
+// totalCount must count the same assets.
 func (w world) visible(t *testing.T, u user) string {
 	t.Helper()
-	var out struct{ Assets nodes[struct{ ID string }] }
-	u.must(t, `query($t: String) { assets(filter: {title: $t}, first: 500) { nodes { id } } }`, map[string]any{"t": w.marker}, &out)
+	var out struct {
+		Assets struct {
+			Nodes      []struct{ ID string }
+			TotalCount int
+		}
+	}
+	u.must(t, `query($t: String) { assets(filter: {title: $t}, first: 500) { nodes { id } totalCount } }`, map[string]any{"t": w.marker}, &out)
+	if out.Assets.TotalCount != len(out.Assets.Nodes) {
+		t.Fatalf("totalCount %d, but %d listed", out.Assets.TotalCount, len(out.Assets.Nodes))
+	}
 	names := map[string]string{w.c1.asset: "c1", w.c2.asset: "c2", w.c3.asset: "c3"}
 	var got []string
-	for _, a := range out.Assets {
+	for _, a := range out.Assets.Nodes {
 		got = append(got, names[a.ID])
 	}
 	sort.Strings(got)

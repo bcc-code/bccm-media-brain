@@ -21,6 +21,8 @@ type Querier interface {
 	BindServiceAccount(ctx context.Context, arg BindServiceAccountParams) (AppUser, error)
 	// Records a request unless one is still in progress; no row means another is.
 	ClaimScrubRequest(ctx context.Context, arg ClaimScrubRequestParams) (string, error)
+	// The filter of ListAssets, without its page.
+	CountAssets(ctx context.Context, arg CountAssetsParams) (int32, error)
 	CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset, error)
 	CreateAssetVersion(ctx context.Context, arg CreateAssetVersionParams) (AssetVersion, error)
 	CreateFile(ctx context.Context, arg CreateFileParams) (File, error)

@@ -156,6 +156,12 @@ models:
   Language:
     model:
       - github.com/bcc-media/mediabrain/internal/db/sqlc.Language
+  AssetConnection:
+    model:
+      - github.com/bcc-media/mediabrain/internal/graph/model.AssetConnection
+    fields:
+      totalCount:
+        resolver: true
   Asset:
     model:
       - github.com/bcc-media/mediabrain/internal/db/sqlc.Asset

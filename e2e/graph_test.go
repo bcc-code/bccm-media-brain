@@ -125,7 +125,7 @@ func exec(t *testing.T, as access.Principal, failAt int64, query string, vars ma
 
 // deepQuery touches every nested field. Its lists are short to keep its cost well under
 // graph.ComplexityLimit: what costs most is 15 assets x 10 assumed renditions x 2 exports at 500.
-const deepQuery = `query($t: String) { assets(filter: {title: $t}, first: 15) { pageInfo { hasNextPage endCursor } nodes {
+const deepQuery = `query($t: String) { assets(filter: {title: $t}, first: 15) { totalCount pageInfo { hasNextPage endCursor } nodes {
 	id myLevel type { name } scrubStatus scrubSheets { url } scrubFrame(atMs: 1000) { x sheet { id } }
 	projects { role project { id program { code projects(first: 5) { nodes { id } } all: projects { nodes { id } pageInfo { hasNextPage } } } } }
 	later: versions(first: 2, after: "MQ") { nodes { number } }

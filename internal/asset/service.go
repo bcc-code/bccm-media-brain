@@ -124,8 +124,13 @@ type Filter struct {
 	LegacyID  *string
 }
 
-// List returns one page of the assets the caller may see, newest first.
-func (s *Service) List(ctx context.Context, f Filter, first int, after *string) (domain.Slice[sqlc.Asset], error) {
+// MaxOffset bounds how far numbered pages reach: Postgres reads every skipped row, so a page
+// further in costs more. 100 000 is 2 000 pages of 50; past it, page with cursors.
+const MaxOffset = 100_000
+
+// List returns one page of the assets the caller may see, newest first: after the cursor, or
+// after skipping offset of them.
+func (s *Service) List(ctx context.Context, f Filter, first int, after *string, offset int) (domain.Slice[sqlc.Asset], error) {
 	p, err := access.From(ctx)
 	if err != nil {
 		return domain.Slice[sqlc.Asset]{}, err
@@ -134,11 +139,30 @@ func (s *Service) List(ctx context.Context, f Filter, first int, after *string) 
 	if err != nil {
 		return domain.Slice[sqlc.Asset]{}, err
 	}
+	switch {
+	case offset < 0 || offset > MaxOffset:
+		return domain.Slice[sqlc.Asset]{}, domain.InvalidField("offset", "offset must be 0..%d", MaxOffset)
+	case offset > 0 && w.After != nil:
+		return domain.Slice[sqlc.Asset]{}, domain.InvalidField("offset", "give offset or after, not both")
+	}
 	rows, err := s.q.ListAssets(ctx, sqlc.ListAssetsParams{
 		TypeID: f.TypeID, ProjectID: f.ProjectID, Title: domain.Blank(f.Title), LegacyID: f.LegacyID,
-		IsAdmin: p.Admin, Principals: p.IDs(), Limit: w.Fetch(), After: w.After,
+		IsAdmin: p.Admin, Principals: p.IDs(), Limit: w.Fetch(), After: w.After, Offset: int32(offset),
 	})
 	return domain.Cut(rows, w, func(a sqlc.Asset) string { return a.ID }), err
+}
+
+// Count is how many assets match the filter, of those the caller may see.
+func (s *Service) Count(ctx context.Context, f Filter) (int, error) {
+	p, err := access.From(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, err := s.q.CountAssets(ctx, sqlc.CountAssetsParams{
+		TypeID: f.TypeID, ProjectID: f.ProjectID, Title: domain.Blank(f.Title), LegacyID: f.LegacyID,
+		IsAdmin: p.Admin, Principals: p.IDs(),
+	})
+	return int(n), err
 }
 
 // Update replaces every editable field. With expected, it is refused as a conflict when the

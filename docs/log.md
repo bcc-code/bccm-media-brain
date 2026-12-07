@@ -2,6 +2,18 @@
 
 Newest first. Each entry: what changed, why, and what was left out on purpose.
 
+## 2026-12-07 — Numbered pages in the asset list
+
+- The asset list shows "1,234 assets", the range on screen, page numbers with Previous and Next,
+  and 25, 50 or 100 per page. The page and size are in the URL (`?page=3&size=25`), so reload,
+  back and shared links keep them. A page past the end moves to the last one. Changing the size
+  keeps the first asset of the page on screen.
+- API: `assets(offset:)` and `AssetConnection.totalCount`. Why offset next to the cursor: numbered
+  pages need to jump to page N, which a cursor cannot do. The count runs only when asked for.
+- Offsets stop at 100 000 (2 000 pages of 50) because Postgres reads every row it skips. The UI
+  offers no page past that.
+- Left out: search and filters in the list. The API has them; the UI does not yet.
+
 ## 2026-12-07 — Scrub thumbnails in the asset list
 
 - Each row of the asset list starts with a thumbnail from the asset's coarse scrub sheet: a frame

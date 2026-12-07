@@ -48,6 +48,11 @@ Conventions:
     follows the item the cursor names.
   - The other nested lists (renditions of a version, files of a rendition, hashes and copies of
     a file) are short and come whole, as plain lists.
+  - `assets` can also be read as numbered pages: `offset` skips that many assets (at most
+    100 000, not together with `after`), and `AssetConnection.totalCount` counts every asset that
+    matches the filter and that the caller may see. The count is a query of its own, run only when
+    `totalCount` is asked for. Unlike a cursor page, an offset page moves when assets are added
+    before it.
 - One operation may cost at most 1 000 000 (`COMPLEXITY_LIMIT_EXCEEDED` otherwise). A field
   costs 1 and a list 1 plus its selection once per item it may return: its `first`, or for a
   list without one an assumed size (10 renditions, 5 files, 3 copies, ...; the table is in

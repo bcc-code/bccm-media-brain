@@ -236,6 +236,45 @@ func TestAssetListAndFilters(t *testing.T) {
 		t.Error("no filter should list assets")
 	}
 
+	// Numbered pages: skip offset assets, and count all that match.
+	numbered := func(filter map[string]any, first, offset int) ([]string, int, bool) {
+		var out struct {
+			Assets struct {
+				Nodes      []struct{ ID string }
+				PageInfo   pageInfo
+				TotalCount int
+			}
+		}
+		admin.must(t, `query($f: AssetFilter, $n: Int, $o: Int) { assets(filter: $f, first: $n, offset: $o) { nodes { id } pageInfo { hasNextPage } totalCount } }`,
+			map[string]any{"f": filter, "n": first, "o": offset}, &out)
+		got := make([]string, len(out.Assets.Nodes))
+		for i, a := range out.Assets.Nodes {
+			got[i] = a.ID
+		}
+		return got, out.Assets.TotalCount, out.Assets.PageInfo.HasNextPage
+	}
+	for _, c := range []struct {
+		name          string
+		filter        map[string]any
+		first, offset int
+		want          []string
+		total         int
+		more          bool
+	}{
+		{"offset page 1", map[string]any{"title": marker}, 2, 0, []string{a3, a2}, 3, true},
+		{"offset page 2", map[string]any{"title": marker}, 2, 2, []string{a1}, 3, false},
+		{"offset in the middle", map[string]any{"title": marker}, 1, 1, []string{a2}, 3, true},
+		{"offset past the end", map[string]any{"title": marker}, 2, 4, nil, 3, false},
+		{"count with a filter", map[string]any{"projectId": p1, "title": marker}, 1, 0, []string{a2}, 2, true},
+		{"count of none", map[string]any{"title": "no such title " + unique()}, 1, 0, nil, 0, false},
+	} {
+		got, total, more := numbered(c.filter, c.first, c.offset)
+		eq(c.name, got, c.want...)
+		if total != c.total || more != c.more {
+			t.Errorf("%s: totalCount %d hasNextPage %v, want %d %v", c.name, total, more, c.total, c.more)
+		}
+	}
+
 	// Linking to a second project and unlinking again.
 	const link = `mutation($a: ID!, $p: ID!, $r: LinkRole!) { linkAssetToProject(assetId: $a, projectId: $p, role: $r) { projectId role } }`
 	const unlink = `mutation($a: ID!, $p: ID!, $r: LinkRole!) { unlinkAssetFromProject(assetId: $a, projectId: $p, role: $r) }`
@@ -289,6 +328,9 @@ func TestAssetValidation(t *testing.T) {
 	admin.fails(t, "INVALID_INPUT", updateAsset, map[string]any{"id": c.asset, "in": map[string]any{"typeId": 1, "title": ""}})
 	admin.fails(t, "NOT_FOUND", updateAsset, map[string]any{"id": "AS-00000000000000000000000000", "in": map[string]any{"typeId": 1, "title": "x"}})
 	admin.fails(t, "INVALID_INPUT", `{ assets(first: 501) { nodes { id } } }`, nil)
+	admin.fails(t, "INVALID_INPUT", `{ assets(offset: -1) { nodes { id } } }`, nil)
+	admin.fails(t, "INVALID_INPUT", `{ assets(offset: 100001) { nodes { id } } }`, nil)
+	admin.fails(t, "INVALID_INPUT", `{ assets(offset: 1, after: "QVMtMQ") { nodes { id } } }`, nil)
 
 	missing := map[string]any{"id": "AV-00000000000000000000000000"}
 	admin.fails(t, "NOT_FOUND", `mutation($id: ID!) { createAssetVersion(assetId: $id, input: {}) { id } }`, map[string]any{"id": "AS-00000000000000000000000000"})

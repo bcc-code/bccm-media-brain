@@ -32,7 +32,19 @@ WHERE (sqlc.narg('type_id')::smallint IS NULL OR a.type_id = sqlc.narg('type_id'
         SELECT 1 FROM asset_access aa WHERE aa.asset_id = a.id AND aa.principal_id = ANY(@principals::text[])
           AND (aa.expires_at IS NULL OR aa.expires_at > now())))
   AND (sqlc.narg('after')::text IS NULL OR a.id < sqlc.narg('after'))
-ORDER BY a.id DESC LIMIT sqlc.arg('limit');
+ORDER BY a.id DESC LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
+
+-- name: CountAssets :one
+-- The filter of ListAssets, without its page.
+SELECT count(*)::int FROM asset a
+WHERE (sqlc.narg('type_id')::smallint IS NULL OR a.type_id = sqlc.narg('type_id'))
+  AND (sqlc.narg('project_id')::text IS NULL OR EXISTS (
+        SELECT 1 FROM asset_project ap WHERE ap.asset_id = a.id AND ap.project_id = sqlc.narg('project_id')))
+  AND (sqlc.narg('title')::text IS NULL OR position(lower(sqlc.narg('title')) in lower(a.title)) > 0)
+  AND (sqlc.narg('legacy_id')::text IS NULL OR a.legacy_ids @> ARRAY[sqlc.narg('legacy_id')::text])
+  AND (@is_admin::bool OR EXISTS (
+        SELECT 1 FROM asset_access aa WHERE aa.asset_id = a.id AND aa.principal_id = ANY(@principals::text[])
+          AND (aa.expires_at IS NULL OR aa.expires_at > now())));
 
 -- name: LinkAssetProject :one
 INSERT INTO asset_project (asset_id, project_id, role, link_origin) VALUES ($1, $2, $3, $4) RETURNING *;

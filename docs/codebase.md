@@ -110,6 +110,9 @@ write results to `out` and return `usageErr(...)` for bad command lines. Flags u
   string on the field. Mutations return the object itself (no payload types).
 - `gqlgen.yml` binds types to sqlc models and inputs to the services' input structs. A new enum
   value needs an `enum_values` line there.
+- `model.AssetConnection` (`internal/graph/model/asset_connection.go`) is written by hand, not
+  generated: it carries the filter of its page, so `totalCount` resolves on its own and counts
+  only when a query asks for it. A connection that needs a count does the same.
 - Resolvers are one line through a helper in `internal/graph/helpers.go`: `one`, `found` (null
   instead of `NOT_FOUND`), `many`, `plain`, `done`. `mask` turns anything that is not a known
   domain error into `INTERNAL`.
@@ -221,6 +224,9 @@ requests an administrator's.
   `scrub.FrameAt` in Go) and places it with percentage background positions, so a tile fills a
   box of any size. `components/ScrubBar.vue` is the strip under the video; `useAsset` polls
   `scrubStatus` while it is `PENDING` and stops in `dispose()`, which `AssetView` calls on unmount.
+  The asset list is `components/AssetList.vue`. `pages/assets/index.vue` only turns `?page=` and
+  `?size=` into its props (`pageQuery`) and its `navigate` event back into the URL (`toQuery`), so
+  reload, back and links keep the page.
   `components/ScrubThumb.vue` is the asset list's hover thumbnail: the list asks for
   `scrubSheets` and passes `coarse()` of them. It sets the sheet as a background only once the box
   is on screen (IntersectionObserver), so a page of 50 rows does not fetch 50 JPEGs up front.

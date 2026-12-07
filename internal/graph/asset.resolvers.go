@@ -38,6 +38,11 @@ func (r *assetResolver) Projects(ctx context.Context, obj *sqlc.Asset) ([]*sqlc.
 	return many(r.load(ctx).links.Load(ctx, obj.ID))
 }
 
+// TotalCount is the resolver for the totalCount field.
+func (r *assetConnectionResolver) TotalCount(ctx context.Context, obj *model.AssetConnection) (int, error) {
+	return plain(r.AssetsSvc.Count(ctx, obj.Filter))
+}
+
 // Project is the resolver for the project field.
 func (r *assetProjectLinkResolver) Project(ctx context.Context, obj *sqlc.AssetProject) (*sqlc.Project, error) {
 	p, err := r.load(ctx).projects.Load(ctx, obj.ProjectID)
@@ -133,16 +138,16 @@ func (r *queryResolver) Asset(ctx context.Context, id string) (*sqlc.Asset, erro
 }
 
 // Assets is the resolver for the assets field.
-func (r *queryResolver) Assets(ctx context.Context, filter *asset.Filter, first *int, after *string) (*model.AssetConnection, error) {
+func (r *queryResolver) Assets(ctx context.Context, filter *asset.Filter, first *int, after *string, offset *int) (*model.AssetConnection, error) {
 	var f asset.Filter
 	if filter != nil {
 		f = *filter
 	}
-	n, info, err := nodes(r.AssetsSvc.List(ctx, f, deref(first), after))
+	n, info, err := nodes(r.AssetsSvc.List(ctx, f, deref(first), after, deref(offset)))
 	if err != nil {
 		return nil, err
 	}
-	return &model.AssetConnection{Nodes: n, PageInfo: info}, nil
+	return &model.AssetConnection{Nodes: n, PageInfo: info, Filter: f}, nil
 }
 
 // AssetVersion is the resolver for the assetVersion field.
@@ -173,6 +178,11 @@ func (r *renditionFileResolver) File(ctx context.Context, obj *sqlc.RenditionFil
 // Asset returns generated.AssetResolver implementation.
 func (r *Resolver) Asset() generated.AssetResolver { return &assetResolver{r} }
 
+// AssetConnection returns generated.AssetConnectionResolver implementation.
+func (r *Resolver) AssetConnection() generated.AssetConnectionResolver {
+	return &assetConnectionResolver{r}
+}
+
 // AssetProjectLink returns generated.AssetProjectLinkResolver implementation.
 func (r *Resolver) AssetProjectLink() generated.AssetProjectLinkResolver {
 	return &assetProjectLinkResolver{r}
@@ -189,6 +199,7 @@ func (r *Resolver) RenditionFile() generated.RenditionFileResolver { return &ren
 
 type (
 	assetResolver            struct{ *Resolver }
+	assetConnectionResolver  struct{ *Resolver }
 	assetProjectLinkResolver struct{ *Resolver }
 	assetVersionResolver     struct{ *Resolver }
 	renditionResolver        struct{ *Resolver }

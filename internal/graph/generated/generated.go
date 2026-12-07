@@ -40,6 +40,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
 	Asset() AssetResolver
+	AssetConnection() AssetConnectionResolver
 	AssetProjectLink() AssetProjectLinkResolver
 	AssetVersion() AssetVersionResolver
 	File() FileResolver
@@ -85,8 +86,9 @@ type ComplexityRoot struct {
 	}
 
 	AssetConnection struct {
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
+		Nodes      func(childComplexity int) int
+		PageInfo   func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	AssetProjectLink struct {
@@ -274,7 +276,7 @@ type ComplexityRoot struct {
 		Asset            func(childComplexity int, id string) int
 		AssetTypes       func(childComplexity int) int
 		AssetVersion     func(childComplexity int, id string) int
-		Assets           func(childComplexity int, filter *asset.Filter, first *int, after *string) int
+		Assets           func(childComplexity int, filter *asset.Filter, first *int, after *string, offset *int) int
 		File             func(childComplexity int, id string) int
 		FileByHash       func(childComplexity int, hash file.HashInput) int
 		Files            func(childComplexity int, first *int, after *string) int
@@ -431,6 +433,9 @@ type AssetResolver interface {
 	ScrubStatus(ctx context.Context, obj *sqlc.Asset) (scrub.Status, error)
 	ScrubFrame(ctx context.Context, obj *sqlc.Asset, atMs int64) (*scrub.Frame, error)
 }
+type AssetConnectionResolver interface {
+	TotalCount(ctx context.Context, obj *model.AssetConnection) (int, error)
+}
 type AssetProjectLinkResolver interface {
 	Project(ctx context.Context, obj *sqlc.AssetProject) (*sqlc.Project, error)
 }
@@ -512,7 +517,7 @@ type QueryResolver interface {
 	AssetTypes(ctx context.Context) ([]*sqlc.AssetType, error)
 	Languages(ctx context.Context, activeOnly bool) ([]*sqlc.Language, error)
 	Asset(ctx context.Context, id string) (*sqlc.Asset, error)
-	Assets(ctx context.Context, filter *asset.Filter, first *int, after *string) (*model.AssetConnection, error)
+	Assets(ctx context.Context, filter *asset.Filter, first *int, after *string, offset *int) (*model.AssetConnection, error)
 	AssetVersion(ctx context.Context, id string) (*sqlc.AssetVersion, error)
 	Rendition(ctx context.Context, id string) (*sqlc.Rendition, error)
 	File(ctx context.Context, id string) (*sqlc.File, error)
@@ -708,6 +713,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AssetConnection.PageInfo(childComplexity), true
+	case "AssetConnection.totalCount":
+		if e.ComplexityRoot.AssetConnection.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AssetConnection.TotalCount(childComplexity), true
 
 	case "AssetProjectLink.assetId":
 		if e.ComplexityRoot.AssetProjectLink.AssetID == nil {
@@ -1766,7 +1777,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Assets(childComplexity, args["filter"].(*asset.Filter), args["first"].(*int), args["after"].(*string)), true
+		return e.ComplexityRoot.Query.Assets(childComplexity, args["filter"].(*asset.Filter), args["first"].(*int), args["after"].(*string), args["offset"].(*int)), true
 	case "Query.file":
 		if e.ComplexityRoot.Query.File == nil {
 			break
@@ -2896,8 +2907,11 @@ extend type Query {
   assetTypes: [AssetType!]!
   languages(activeOnly: Boolean! = true): [Language!]!
   asset(id: ID!): Asset
-  "Newest first."
-  assets(filter: AssetFilter, first: Int = 50, after: String): AssetConnection!
+  """
+  Newest first. Page with after (the cursor of the page before), or with offset (how many
+  assets to skip, for numbered pages); not both.
+  """
+  assets(filter: AssetFilter, first: Int = 50, after: String, offset: Int): AssetConnection!
   assetVersion(id: ID!): AssetVersion
   rendition(id: ID!): Rendition
 }
@@ -2944,6 +2958,8 @@ extend type Mutation {
 type AssetConnection {
   nodes: [Asset!]!
   pageInfo: PageInfo!
+  "How many assets match the filter, of those the caller may see. Counted only when asked for."
+  totalCount: Int!
 }
 
 "One page of the versions of an asset."
@@ -3503,6 +3519,8 @@ func (ec *executionContext) childFields_AssetConnection(ctx context.Context, fie
 		return ec.fieldContext_AssetConnection_nodes(ctx, field)
 	case "pageInfo":
 		return ec.fieldContext_AssetConnection_pageInfo(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_AssetConnection_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AssetConnection", field.Name)
 }
@@ -5076,6 +5094,14 @@ func (ec *executionContext) field_Query_assets_args(ctx context.Context, rawArgs
 		return nil, err
 	}
 	args["after"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
 	return args, nil
 }
 
@@ -6048,6 +6074,29 @@ func (ec *executionContext) fieldContext_AssetConnection_pageInfo(_ context.Cont
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _AssetConnection_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.AssetConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AssetConnection_totalCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.AssetConnection().TotalCount(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AssetConnection_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AssetConnection", field, true, true, "Int")
 }
 
 func (ec *executionContext) _AssetProjectLink_assetId(ctx context.Context, field graphql.CollectedField, obj *sqlc.AssetProject) (ret graphql.Marshaler) {
@@ -10492,7 +10541,7 @@ func (ec *executionContext) _Query_assets(ctx context.Context, field graphql.Col
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Assets(ctx, fc.Args["filter"].(*asset.Filter), fc.Args["first"].(*int), fc.Args["after"].(*string))
+			return ec.Resolvers.Query().Assets(ctx, fc.Args["filter"].(*asset.Filter), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["offset"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.AssetConnection) graphql.Marshaler {
@@ -15864,13 +15913,19 @@ func (ec *executionContext) _AssetConnection(ctx context.Context, sel ast.Select
 		case "nodes":
 			out.Values[i] = ec._AssetConnection_nodes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pageInfo":
 			out.Values[i] = ec._AssetConnection_pageInfo(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "totalCount":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._AssetConnection_totalCount(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

@@ -39,6 +39,42 @@ func (q *Queries) AttachFile(ctx context.Context, arg AttachFileParams) (Renditi
 	return i, err
 }
 
+const countAssets = `-- name: CountAssets :one
+SELECT count(*)::int FROM asset a
+WHERE ($1::smallint IS NULL OR a.type_id = $1)
+  AND ($2::text IS NULL OR EXISTS (
+        SELECT 1 FROM asset_project ap WHERE ap.asset_id = a.id AND ap.project_id = $2))
+  AND ($3::text IS NULL OR position(lower($3) in lower(a.title)) > 0)
+  AND ($4::text IS NULL OR a.legacy_ids @> ARRAY[$4::text])
+  AND ($5::bool OR EXISTS (
+        SELECT 1 FROM asset_access aa WHERE aa.asset_id = a.id AND aa.principal_id = ANY($6::text[])
+          AND (aa.expires_at IS NULL OR aa.expires_at > now())))
+`
+
+type CountAssetsParams struct {
+	TypeID     *int16   `json:"type_id"`
+	ProjectID  *string  `json:"project_id"`
+	Title      *string  `json:"title"`
+	LegacyID   *string  `json:"legacy_id"`
+	IsAdmin    bool     `json:"is_admin"`
+	Principals []string `json:"principals"`
+}
+
+// The filter of ListAssets, without its page.
+func (q *Queries) CountAssets(ctx context.Context, arg CountAssetsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countAssets,
+		arg.TypeID,
+		arg.ProjectID,
+		arg.Title,
+		arg.LegacyID,
+		arg.IsAdmin,
+		arg.Principals,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createAsset = `-- name: CreateAsset :one
 INSERT INTO asset (type_id, title, description, captured_at, camera, reel, metadata, legacy_ids, original_language)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, type_id, title, description, captured_at, camera, reel, metadata, legacy_ids, created_at, updated_at, original_language, revision
@@ -548,7 +584,7 @@ WHERE ($1::smallint IS NULL OR a.type_id = $1)
         SELECT 1 FROM asset_access aa WHERE aa.asset_id = a.id AND aa.principal_id = ANY($6::text[])
           AND (aa.expires_at IS NULL OR aa.expires_at > now())))
   AND ($7::text IS NULL OR a.id < $7)
-ORDER BY a.id DESC LIMIT $8
+ORDER BY a.id DESC LIMIT $9 OFFSET $8
 `
 
 type ListAssetsParams struct {
@@ -559,6 +595,7 @@ type ListAssetsParams struct {
 	IsAdmin    bool     `json:"is_admin"`
 	Principals []string `json:"principals"`
 	After      *string  `json:"after"`
+	Offset     int32    `json:"offset"`
 	Limit      int32    `json:"limit"`
 }
 
@@ -571,6 +608,7 @@ func (q *Queries) ListAssets(ctx context.Context, arg ListAssetsParams) ([]Asset
 		arg.IsAdmin,
 		arg.Principals,
 		arg.After,
+		arg.Offset,
 		arg.Limit,
 	)
 	if err != nil {

@@ -6,12 +6,6 @@ import (
 	"github.com/bcc-media/mediabrain/internal/db/sqlc"
 )
 
-// One page of assets.
-type AssetConnection struct {
-	Nodes    []*sqlc.Asset `json:"nodes"`
-	PageInfo *PageInfo     `json:"pageInfo"`
-}
-
 // One page of the versions of an asset.
 type AssetVersionConnection struct {
 	Nodes    []*sqlc.AssetVersion `json:"nodes"`
