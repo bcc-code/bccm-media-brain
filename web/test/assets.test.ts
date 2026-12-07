@@ -1,7 +1,7 @@
 import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Page from '../app/pages/assets/index.vue'
-import { apiError, assetRow, fakeFetch, json, page } from './helpers'
+import { apiError, assetRow, fakeFetch, json, onScreen, page, sheet } from './helpers'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -58,6 +58,18 @@ describe('assets page', () => {
     expect(rows).toHaveLength(3)
     expect(rows[2]!.text()).toContain('VX-3, VX-4')
     expect(p.find('[data-test=more]').exists()).toBe(false)
+    p.unmount()
+  })
+
+  it('shows a scrub thumbnail from the coarse sheet, linked to the asset', async () => {
+    onScreen()
+    const fine = sheet({ id: 'SC-f', url: '/media/scrub/SC-f', intervalMs: 1000 })
+    const { page: p, sent } = await mountPage(page('assets', [assetRow({ scrubSheets: [fine, sheet()] }), assetRow({ id: 'AS-2' })]))
+    expect(sent[1]?.query).toContain('scrubSheets {')
+    const [first, second] = p.findAll('[data-test=asset]')
+    expect(first!.get('[data-test=thumb-tile]').attributes('style')).toContain('/media/scrub/SC-c')
+    expect(first!.findAllComponents(RouterLinkStub)[0]!.attributes('tabindex')).toBe('-1')
+    expect(second!.find('[data-test=thumb-empty]').exists()).toBe(true)
     p.unmount()
   })
 

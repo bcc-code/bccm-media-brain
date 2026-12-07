@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import ScrubThumb from '../../components/ScrubThumb.vue'
 import VidispineImport from '../../components/VidispineImport.vue'
 import { useAssets } from '../../composables/useAssets'
+import { coarse } from '../../utils/scrub'
 
 const { assets, loading, loaded, error, hasMore, reload, more } = useAssets()
 
@@ -41,6 +43,7 @@ const td = 'border-t border-border px-4 py-3 align-middle'
           <table class="w-full min-w-[640px] border-collapse">
             <thead>
               <tr>
+                <th :class="[th, 'w-0']"><span class="sr-only">Preview</span></th>
                 <th :class="th">Title</th>
                 <th :class="th">Type</th>
                 <th :class="th">Legacy ids</th>
@@ -49,6 +52,11 @@ const td = 'border-t border-border px-4 py-3 align-middle'
             </thead>
             <tbody>
               <tr v-for="a in assets" :key="a.id" data-test="asset">
+                <td :class="[td, 'py-2 pr-0']">
+                  <NuxtLink :to="`/assets/${a.id}`" tabindex="-1" aria-hidden="true" class="block">
+                    <ScrubThumb :sheet="coarse(a.scrubSheets)" />
+                  </NuxtLink>
+                </td>
                 <td :class="td">
                   <div class="flex flex-col">
                     <NuxtLink
@@ -65,10 +73,10 @@ const td = 'border-t border-border px-4 py-3 align-middle'
                 <td :class="[td, 'font-mono text-[13px]']">{{ a.createdAt.slice(0, 10) }}</td>
               </tr>
               <tr v-if="loaded && assets.length === 0">
-                <td :class="[td, 'text-muted-foreground']" colspan="4">No assets you can see.</td>
+                <td :class="[td, 'text-muted-foreground']" colspan="5">No assets you can see.</td>
               </tr>
               <tr v-if="loading && !loaded">
-                <td :class="[td, 'text-muted-foreground']" colspan="4">Loading…</td>
+                <td :class="[td, 'text-muted-foreground']" colspan="5">Loading…</td>
               </tr>
             </tbody>
           </table>

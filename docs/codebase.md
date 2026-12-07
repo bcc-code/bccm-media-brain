@@ -221,6 +221,10 @@ requests an administrator's.
   `scrub.FrameAt` in Go) and places it with percentage background positions, so a tile fills a
   box of any size. `components/ScrubBar.vue` is the strip under the video; `useAsset` polls
   `scrubStatus` while it is `PENDING` and stops in `dispose()`, which `AssetView` calls on unmount.
+  `components/ScrubThumb.vue` is the asset list's hover thumbnail: the list asks for
+  `scrubSheets` and passes `coarse()` of them. It sets the sheet as a background only once the box
+  is on screen (IntersectionObserver), so a page of 50 rows does not fetch 50 JPEGs up front.
+  happy-dom's IntersectionObserver never fires: tests call `onScreen()` from `test/helpers.ts`.
 - The asset page (`useAsset`) reuses `readCues` and `grouped` from `useSubtitles`. The preview
   plays from `/media/renditions/{id}`, which the dev server forwards like `/query`.
 

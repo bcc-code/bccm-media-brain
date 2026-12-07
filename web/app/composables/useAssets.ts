@@ -1,5 +1,6 @@
 import { gql, type Fetcher } from '../utils/graphql'
 import { usePaged, type Page } from './usePaged'
+import { SHEET_FIELDS, type ScrubSheet } from '../utils/scrub'
 
 export interface AssetRow {
   id: string
@@ -7,6 +8,8 @@ export interface AssetRow {
   legacyIds: string[]
   createdAt: string
   type: { name: string }
+  /** Coarse first; the thumbnail uses only that one. */
+  scrubSheets: ScrubSheet[]
 }
 
 export const ASSET_PAGE = 50
@@ -17,7 +20,7 @@ export function useAssets(fetcher?: Fetcher) {
     const data = await gql<{ assets: Page<AssetRow> }>(
       `query Assets($first: Int, $after: String) {
         assets(first: $first, after: $after) {
-          nodes { id title legacyIds createdAt type { name } }
+          nodes { id title legacyIds createdAt type { name } scrubSheets { ${SHEET_FIELDS} } }
           pageInfo { hasNextPage endCursor }
         }
       }`,

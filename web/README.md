@@ -22,7 +22,8 @@ background, and the details say where they are. Under the video, a scrub strip s
 the coarse sheet; hovering shows the frame for that time (the coarse tile at once, the
 one-a-second tile as soon as its sheet has loaded) and clicking, dragging or the arrow keys seek.
 While the sheets are made the strip shimmers and the page checks every 15 s; without them it
-says so. In every state it still seeks.
+says so. In every state it still seeks. In the asset list, each row has a thumbnail from the
+coarse sheet; moving the pointer across it shows the asset from start to end.
 
 **Users** (`/users`): people (not service accounts), searched by name or email, with their groups;
 make an administrator or not, switch off and on. Not your own account. Each user's grants open under

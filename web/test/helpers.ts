@@ -85,6 +85,7 @@ export function assetRow(over: Partial<AssetRow> = {}): AssetRow {
     legacyIds: ['VX-1'],
     createdAt: '2026-11-12T10:00:00Z',
     type: { name: 'Clip' },
+    scrubSheets: [],
     ...over,
   }
 }
@@ -190,4 +191,18 @@ export function location(over: Partial<StorageLocation> = {}): StorageLocation {
 /** A coarse sheet of 100 frames 2.5 s apart; override for fine ones. */
 export function sheet(over: Partial<ScrubSheet> = {}): ScrubSheet {
   return { id: 'SC-c', url: '/media/scrub/SC-c', startMs: 0, intervalMs: 2500, frames: 100, columns: 10, rows: 10, tileWidth: 240, tileHeight: 136, ...over }
+}
+
+/** An IntersectionObserver that sees every box at once: happy-dom's never reports one. */
+export function onScreen() {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(private cb: (e: { isIntersecting: boolean }[]) => void) {}
+      observe() {
+        this.cb([{ isIntersecting: true }])
+      }
+      disconnect() {}
+    },
+  )
 }

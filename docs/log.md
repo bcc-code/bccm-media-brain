@@ -2,6 +2,16 @@
 
 Newest first. Each entry: what changed, why, and what was left out on purpose.
 
+## 2026-12-07 — Scrub thumbnails in the asset list
+
+- Each row of the asset list starts with a thumbnail from the asset's coarse scrub sheet: a frame
+  a third of the way in, and moving the pointer across it shows the asset from start to end, with
+  a progress line and the time. Leaving shows the frame a third in again. It links to the asset.
+- No API change: the list reads the existing `Asset.scrubSheets` and uses the coarse one. The
+  sheet loads only when its row is on screen.
+- Left out: asking for sheets from the list (opening an asset still does that), the status of
+  sheets being made, and the fine sheets, because the coarse sheet is enough at this size.
+
 ## 2026-12-05 — Scrub strip on the asset page
 
 - Under the preview, a strip of frames from the coarse sheet. Hovering shows the frame for that
