@@ -2,6 +2,17 @@
 
 Newest first. Each entry: what changed, why, and what was left out on purpose.
 
+## 2026-12-14 — Vidispine import accepts archived files
+
+- A Vidispine file in state `ARCHIVED` is now imported like a `CLOSED` one. Why: the import
+  accepted only `CLOSED` and called every other state "still being written", so every archived
+  item was refused. That broke bccm-flows' transcription import for whole batches of old
+  material, after Whisper had already run.
+- Only `OPEN` and `TO_APPEAR` are reported as "still being written". Other states (`MISSING`,
+  `LOST`, ...) are refused with their state named.
+- Left out: `BEING_READ` and `AWAITING_SYNC` are still refused. Accept them when a real item
+  needs it.
+
 ## 2026-12-07 — Numbered pages in the asset list
 
 - The asset list shows "1,234 assets", the range on screen, page numbers with Previous and Next,

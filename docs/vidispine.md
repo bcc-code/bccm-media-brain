@@ -53,8 +53,10 @@ Why these choices:
   there is one, otherwise the first. Credentials in the address (`s3://key:secret@bucket/`) are
   removed before it is stored. The name is the storage id; that is how the next import finds the
   location, so do not rename it.
-- **Files need a hash.** Vidispine records SHA-1, so `hash_algo` has `sha1`. An original that is
-  still being written, has no SHA-1 yet, or no storage path is refused (`INVALID_INPUT`) rather
+- **Files need a hash.** Vidispine records SHA-1, so `hash_algo` has `sha1`. A file is usable when
+  its state is `CLOSED` or `ARCHIVED` (archived files keep their storage, path and hash). An
+  original that is still being written (`OPEN`, `TO_APPEAR`), is in any other state (`MISSING`,
+  `LOST`, ...), has no SHA-1 yet, or no storage path is refused (`INVALID_INPUT`) rather
   than imported without its file. An item without an original file (a placeholder) imports as an
   asset alone.
 - **The preview and the transcript are extras.** One that cannot be used (still being written,

@@ -2,6 +2,7 @@ package vidispineimport
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/bcc-media/mediabrain/internal/db/sqlc"
@@ -38,6 +39,34 @@ func TestLocationOf(t *testing.T) {
 	for _, uris := range [][]string{nil, {"", "no scheme"}} {
 		if _, err := locationOf("VX-9", storage(uris...)); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Errorf("%v: err = %v", uris, err)
+		}
+	}
+}
+
+func TestFileOfState(t *testing.T) {
+	shape := func(state string) *vidispine.Shape {
+		s := &vidispine.Shape{ID: "VX-1"}
+		s.ContainerComponent.File = []vidispine.File{{
+			ID: "VX-2", Path: "a/b.mxf", State: state, Size: 10, Storage: "VX-3",
+			Hash: "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+		}}
+		return s
+	}
+	for _, state := range []string{vidispine.FileStateClosed, vidispine.FileStateArchived} {
+		if f, err := fileOf(shape(state), "original"); err != nil || f == nil || f.path != "a/b.mxf" {
+			t.Errorf("%s: %+v, %v", state, f, err)
+		}
+	}
+	cases := []struct{ state, want string }{
+		{vidispine.FileStateOpen, "still being written"},
+		{vidispine.FileStateToAppear, "still being written"},
+		{"MISSING", `cannot be used in Vidispine's state "MISSING"`},
+		{"LOST", `cannot be used in Vidispine's state "LOST"`},
+	}
+	for _, c := range cases {
+		_, err := fileOf(shape(c.state), "original")
+		if !errors.Is(err, domain.ErrInvalidInput) || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v", c.state, err)
 		}
 	}
 }

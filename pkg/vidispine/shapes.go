@@ -18,8 +18,28 @@ const (
 // ShapeTagTranscribedSRT is BCC's own tag: the SRT file that Mediabanken's transcription adds.
 const ShapeTagTranscribedSRT = "Transcribed_Subtitle_SRT"
 
-// FileStateClosed is the state of a file that is completely written.
-const FileStateClosed = "CLOSED"
+// File states, as Vidispine reports them on a file.
+const (
+	// FileStateClosed is the state of a file that is completely written.
+	FileStateClosed = "CLOSED"
+	// FileStateArchived is the state of a completely written file that Vidispine has archived.
+	// It keeps its storage, path and hash.
+	FileStateArchived = "ARCHIVED"
+	// FileStateOpen is the state of a file that is being written.
+	FileStateOpen = "OPEN"
+	// FileStateToAppear is the state of a file Vidispine expects but that is not there yet.
+	FileStateToAppear = "TO_APPEAR"
+)
+
+// Complete reports whether the file is completely written: closed or archived.
+func (f *File) Complete() bool {
+	return f.State == FileStateClosed || f.State == FileStateArchived
+}
+
+// BeingWritten reports whether the file is still to be completed: open or yet to appear.
+func (f *File) BeingWritten() bool {
+	return f.State == FileStateOpen || f.State == FileStateToAppear
+}
 
 func (c *Client) GetShapes(ctx context.Context, itemID string) (*ShapeResult, error) {
 	out := &ShapeResult{}

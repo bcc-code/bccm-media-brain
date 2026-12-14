@@ -49,8 +49,11 @@ func fileOf(shape *vidispine.Shape, what string) (*shapeFile, error) {
 		return nil, nil
 	}
 	f := shape.File()
-	if f.State != vidispine.FileStateClosed {
+	switch {
+	case f.BeingWritten():
 		return nil, domain.Invalid("the %s file is still being written in Vidispine (state %q)", what, f.State)
+	case !f.Complete():
+		return nil, domain.Invalid("the %s file cannot be used in Vidispine's state %q", what, f.State)
 	}
 	hash := strings.ToLower(strings.TrimSpace(f.Hash))
 	if raw, err := hex.DecodeString(hash); err != nil || len(raw) != 20 {
