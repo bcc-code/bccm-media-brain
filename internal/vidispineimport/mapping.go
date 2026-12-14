@@ -42,6 +42,25 @@ func originalOf(shapes *vidispine.ShapeResult) (*shapeFile, error) {
 	return fileOf(shapes.GetShape(vidispine.ShapeTagOriginal), "original")
 }
 
+// sha1Of returns the file's SHA-1 in lower case, and false when Vidispine has none.
+func sha1Of(f *vidispine.File) (string, bool) {
+	hash := strings.ToLower(strings.TrimSpace(f.Hash))
+	raw, err := hex.DecodeString(hash)
+	return hash, err == nil && len(raw) == 20
+}
+
+// onTapeWithoutHash reports whether the shape's file is archived (on tape) and Vidispine
+// has no SHA-1 for it. MediaBrain cannot identify such a file and records no file without
+// a hash, so the import leaves it out instead of refusing the item.
+func onTapeWithoutHash(shape *vidispine.Shape) bool {
+	if shape == nil || shape.File() == nil {
+		return false
+	}
+	f := shape.File()
+	_, ok := sha1Of(f)
+	return f.State == vidispine.FileStateArchived && !ok
+}
+
 // fileOf returns the file of a shape, nil when there is no shape or it has no file, and an
 // error when the file cannot be recorded yet. what names the shape in the error.
 func fileOf(shape *vidispine.Shape, what string) (*shapeFile, error) {
@@ -55,8 +74,8 @@ func fileOf(shape *vidispine.Shape, what string) (*shapeFile, error) {
 	case !f.Complete():
 		return nil, domain.Invalid("the %s file cannot be used in Vidispine's state %q", what, f.State)
 	}
-	hash := strings.ToLower(strings.TrimSpace(f.Hash))
-	if raw, err := hex.DecodeString(hash); err != nil || len(raw) != 20 {
+	hash, ok := sha1Of(f)
+	if !ok {
 		return nil, domain.Invalid("Vidispine has no SHA-1 hash for the %s file yet", what)
 	}
 	path := strings.TrimLeft(f.Path, "/")

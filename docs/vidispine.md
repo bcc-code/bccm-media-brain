@@ -59,6 +59,12 @@ Why these choices:
   `LOST`, ...), has no SHA-1 yet, or no storage path is refused (`INVALID_INPUT`) rather
   than imported without its file. An item without an original file (a placeholder) imports as an
   asset alone.
+- **An original on tape without a hash is left out.** `ARCHIVED` files are on tape, and Vidispine
+  often has no SHA-1 for them. MediaBrain records no file without a hash, so such an original is
+  left out with a warning (`vidispine: shape left out`) instead of refusing the item. The asset
+  still gets its "Vidispine original" version, with the preview and transcript when they are
+  usable, so a transcript can be added to it. Importing the item again once Vidispine has the
+  hash adds the master rendition.
 - **The preview and the transcript are extras.** One that cannot be used (still being written,
   no SHA-1, no storage address, a transcript that cannot be read, is over 5 MB, does not match its
   SHA-1 or is not SRT) is left out with a warning in the log (`vidispine: shape left out`), and the

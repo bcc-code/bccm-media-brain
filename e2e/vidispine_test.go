@@ -296,6 +296,22 @@ func TestVidispineImport(t *testing.T) {
 		}
 	})
 
+	t.Run("an original on tape without a hash is left out", func(t *testing.T) {
+		it := f.VidispineItem(storage)
+		it.ID = vidispineID()
+		file := &it.Shapes[0].ContainerComponent.File[0]
+		file.State, file.Hash = vidispine.FileStateArchived, ""
+		vsServer.AddItem(it.ID, it.Fields, it.Shapes...)
+		got := importItem(t, admin, it.ID, project)
+		// The version is there, so a transcript can be added to it, but no master
+		if _, master := renditionsByKind(got)["MASTER"]; len(got.Versions) != 1 || master {
+			t.Fatalf("asset = %+v", got)
+		}
+		if n := count(t, `SELECT count(*) FROM file_copy WHERE path = $1`, strings.TrimLeft(file.Path, "/")); n != 0 {
+			t.Fatalf("%d copies of the original recorded", n)
+		}
+	})
+
 	t.Run("audio and other files", func(t *testing.T) {
 		s3 := vidispineID()
 		vsServer.AddStorage(s3, "not a uri at all", "s3://KEY:secret@bucket/prefix/")

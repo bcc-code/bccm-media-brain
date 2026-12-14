@@ -36,11 +36,16 @@ type plan struct {
 	itemID   string
 	meta     *vidispine.MetadataResult
 	metadata json.RawMessage
-	// original must be usable when the item has one. preview and transcript are extras: one
-	// that cannot be used is left out (and logged) rather than holding up the import.
+	// original must be usable when the item has one, except one on tape without a hash,
+	// which is left out (originalOnTape). preview and transcript are extras: one that cannot
+	// be used is left out (and logged) rather than holding up the import.
 	original, preview, transcript *shapeFile
-	transcriptText                string
-	locations                     map[string]file.LocationInput
+	// originalOnTape is set when the original was left out for being on tape without a
+	// hash. The asset still gets its version, so a transcript can be added to it, and a
+	// later import adds the master once Vidispine has the hash.
+	originalOnTape bool
+	transcriptText string
+	locations      map[string]file.LocationInput
 }
 
 func (s *Service) read(ctx context.Context, itemID string) (*plan, error) {
@@ -54,7 +59,12 @@ func (s *Service) read(ctx context.Context, itemID string) (*plan, error) {
 	}
 	p := &plan{itemID: itemID, meta: meta, metadata: metadataOf(meta, itemID), locations: map[string]file.LocationInput{}}
 	if p.original, err = originalOf(shapes); err != nil {
-		return nil, err
+		original := shapes.GetShape(vidispine.ShapeTagOriginal)
+		if !onTapeWithoutHash(original) {
+			return nil, err
+		}
+		slog.WarnContext(ctx, "vidispine: shape left out", "item", itemID, "shape", original.ID, "what", "original", "reason", err)
+		p.original, p.originalOnTape = nil, true
 	}
 	p.preview = p.extra(ctx, shapes.GetShape(vidispine.ShapeTagLowresWatermarked), "preview")
 	if p.transcript = p.extra(ctx, shapes.GetShape(ShapeTagTranscript), "transcript"); p.transcript != nil {
@@ -146,7 +156,7 @@ func (s *Service) readTranscript(ctx context.Context, f *shapeFile, itemID strin
 // preview, and the transcript as a subtitle revision unless a revision was already made from
 // that very file.
 func (p *plan) apply(ctx context.Context, q sqlc.Querier, a sqlc.Asset) error {
-	if p.original == nil && p.preview == nil && p.transcript == nil {
+	if p.original == nil && p.preview == nil && p.transcript == nil && !p.originalOnTape {
 		return nil
 	}
 	tx := db.SameTx(q)

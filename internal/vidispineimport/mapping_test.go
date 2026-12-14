@@ -71,6 +71,33 @@ func TestFileOfState(t *testing.T) {
 	}
 }
 
+func TestOnTapeWithoutHash(t *testing.T) {
+	shape := func(state, hash string) *vidispine.Shape {
+		s := &vidispine.Shape{ID: "VX-1"}
+		s.ContainerComponent.File = []vidispine.File{{ID: "VX-2", State: state, Hash: hash}}
+		return s
+	}
+	sha1 := "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+	cases := []struct {
+		name  string
+		shape *vidispine.Shape
+		want  bool
+	}{
+		{"archived without hash", shape(vidispine.FileStateArchived, ""), true},
+		{"archived with an md5", shape(vidispine.FileStateArchived, "d41d8cd98f00b204e9800998ecf8427e"), true},
+		{"archived with its hash", shape(vidispine.FileStateArchived, sha1), false},
+		{"closed without hash", shape(vidispine.FileStateClosed, ""), false},
+		{"open without hash", shape(vidispine.FileStateOpen, ""), false},
+		{"no shape", nil, false},
+		{"no file", &vidispine.Shape{ID: "VX-1"}, false},
+	}
+	for _, c := range cases {
+		if got := onTapeWithoutHash(c.shape); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}
+
 func TestItemID(t *testing.T) {
 	cases := []struct {
 		name     string

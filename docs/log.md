@@ -2,6 +2,17 @@
 
 Newest first. Each entry: what changed, why, and what was left out on purpose.
 
+## 2026-12-14 — Originals on tape without a hash are left out
+
+- An `ARCHIVED` original (on tape) for which Vidispine has no SHA-1 no longer refuses the item.
+  The original is left out with a warning; the asset is imported with its version and whatever
+  else is usable. Why: the archived items bccm-flows transcribes are refused at the hash check,
+  and the transcript needs the asset and its version, not the original.
+- No file is recorded without a hash, and none is marked offline: a file without a hash cannot be
+  identified. Importing again once Vidispine has the hash adds the master rendition.
+- Only this case is exempt. Any other unusable original (still being written, no hash while
+  `CLOSED`, no storage) still refuses the item.
+
 ## 2026-12-14 — Vidispine import accepts archived files
 
 - A Vidispine file in state `ARCHIVED` is now imported like a `CLOSED` one. Why: the import
